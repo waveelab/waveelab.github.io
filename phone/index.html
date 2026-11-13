@@ -1682,9 +1682,11 @@ function setLook(n){const prev=S.look;S.look=n;if(n==='nokia')S.filter='gameboy'
 function applySkin(){const r=document.documentElement,lk0=effLook(),lk=lk0==='ipodd'?'ipod':lk0==='pdad'?'pda':(lk0==='silver'||lk0==='aero')?'pearl':(lk0==='wms'||lk0==='wmb')?'wm':lk0==='nokiac'?'nokia':lk0;r.dataset.skin='';r.dataset.look=lk;r.dataset.tone=lk0==='ipodd'||lk0==='pdad'?'dark':lk0==='silver'?'silver':lk0==='aero'?'aero':lk0==='wms'?'wms':lk0==='wmb'?'wmb':lk0==='nokiac'?'color':'';
   const f=S.filter||'none';FILTERS.forEach(x=>$('#lcd').classList.toggle('f-'+x,x===f));$('#lcd').classList.toggle('green',f==='green');
   // iOS Safari 的地址栏/状态栏颜色取自 theme-color 与页面背景色（不读渐变），两者都要跟随皮肤
-  const light=lk==='pearl'||lk0==='wms'||(lk==='pda'&&lk0!=='pdad')||(lk==='ipod'&&lk0!=='ipodd'),tc=lk0==='wms'?'#b9bdc6':lk0==='wmb'?'#16327a':lk0==='ipodd'?'#26272b':lk0==='silver'?'#86a2d8':lk0==='pda'?'#c9c6b8':lk0==='pdad'?'#36373c':lk0==='aero'?'#0f5cb8':({pearl:'#9cadc9',ipod:'#dcdfe4',nokia:'#1c1d22',wm:'#0a0c12'}[lk]||'#050506');
+  // 部分皮肤用 background:...!important 简写把 html 的 background-color 重置成透明（body 也是透明），iOS 取不到底色，状态栏就不跟皮肤；
+  // 所以这里用 important 内联写回纯色（画在渐变下面，看不见），颜色取各皮肤机身最顶端实际显示出来的颜色
+  const light=lk==='pearl'||lk0==='wms'||(lk==='pda'&&lk0!=='pdad')||(lk==='ipod'&&lk0!=='ipodd'),tc=lk0==='wms'?'#dadde1':lk0==='wmb'?'#496ebe':lk0==='ipodd'?'#26272b':lk0==='silver'?'#b4c4e1':lk0==='pda'?'#c9c6b8':lk0==='pdad'?'#36373c':lk0==='aero'?'#7c8fb3':({pearl:'#d4d9e6',ipod:'#dcdfe4',nokia:'#1c1d22',wm:'#0a0c12'}[lk]||'#050506');
   document.querySelectorAll('meta[name=theme-color]').forEach(m=>m.content=tc);
-  r.style.backgroundColor=tc;document.body.style.backgroundColor=tc;r.style.colorScheme=light?'light':'dark';pixKey='';if(typeof layout==='function')try{layout()}catch(e){}}
+  r.style.setProperty('background-color',tc,'important');document.body.style.backgroundColor=tc;r.style.colorScheme=light?'light':'dark';pixKey='';if(typeof layout==='function')try{layout()}catch(e){}}
 
 /* ---------- 声音 / 振动 ---------- */
 let ac=null;
