@@ -3572,19 +3572,19 @@ const Camera=(()=>{
   // 0.3MP 手机相机的调色：抬黑、提亮、轻微偏冷、颗粒；返回同时生成高光层用于蓝色泛光
   // ===== 画质引擎：按 retroeditor 着色器的算法与参数在 CPU 上复现 =====
   // 所有模式共用可调「Film Exposure」（±2EV，默认 0 = 正常曝光）
-  const FXS=['DEFAULT','DV','CCD','VHS'];let fx=0,ev=0;
+  const FXS=['DEFAULT','DV','CCD','GLOW'];let fx=0,ev=0;
   const GR=.02;  // 所有非 FILM 滤镜共用：FILM 颗粒的 10%，极细极薄
   const P={
     DEFAULT:{glow:.12,glowBlur:.08,sharp:.2,lofi:.25,nLuma:.08,nChroma:.08,bloomInt:.08,bloomRad:.08,bloomThresh:.08,sat:.3},
     DV:{glow:.12,glowBlur:.5,sharp:.4,lofi:.4,nLuma:.08},
     CCD:{iblur:.07,bloomInt:.12,bloomRad:.3,bloomThresh:.3,glow:.15,glowBlur:.4,sat:.5,nLuma:.08},
-    VHS:{ntscLuma:.3,ntscI:.73,ntscQ:.69,cross:.08,phase:.03,cont:.47,sat:.486,scan:.08,nChroma:.12,nLuma:.12}
+    GLOW:{lut:1,sharp:.06,bloomG:1,dgn:.85,vig:.16}
   };
 
 
 
   const bufs={};
-  function B(w,h){const k=w+'x'+h;if(!bufs[k]){const [c,g]=mk(w,h),n=w*h,F=()=>new Float32Array(n);bufs[k]={c,g,R:F(),G:F(),L:F(),r0:F(),g0:F(),b0:F(),Y:F(),I:F(),Q:F()};}return bufs[k];}
+  function B(w,h){const k=w+'x'+h;if(!bufs[k]){const [c,g]=mk(w,h),n=w*h,F=()=>new Float32Array(n);bufs[k]={c,g,R:F(),G:F(),L:F()};}return bufs[k];}
   const ci=(v,a,b)=>v<a?a:v>b?b:v,sm=(e0,e1,x)=>{const t=ci((x-e0)/(e1-e0),0,1);return t*t*(3-2*t);};
   const RING=[[0,1],[.707,.707],[1,0],[.707,-.707],[0,-1],[-.707,-.707],[-1,0],[-.707,.707]];
   function hsv(h,s,v){const f=n=>{const k=(n+h*6)%6;return v-v*s*Math.max(0,Math.min(k,4-k,1));};return[f(5),f(3),f(1)];}
@@ -3594,8 +3594,64 @@ const Camera=(()=>{
     if(!chain.up)chain.up=mk(1,1);const [uc,ug]=chain.up;if(uc.width!==w||uc.height!==h){uc.width=w;uc.height=h;}ug.imageSmoothingEnabled=true;ug.clearRect(0,0,w,h);ug.drawImage(cur,0,0,w,h);return ug.getImageData(0,0,w,h).data;}
   // safeBlur：8 点环形平均（与原文件一致），大半径时从预模糊图取样避免锯齿
   function ringAt(src,w,h,x,y,rad,out,sc){let r=0,g=0,b=0;for(let k=0;k<8;k++){const X=ci(Math.round(x+RING[k][0]*rad),0,w-1),Y=ci(Math.round(y+RING[k][1]*rad),0,h-1),q=(Y*w+X)*4;r+=src[q];g+=src[q+1];b+=src[q+2];}out[0]=r/8*sc;out[1]=g/8*sc;out[2]=b/8*sc;}
+  // ===== GLOW：2000 年代初 CCD 卡片机 / 拍照手机的「高曝光 + 高饱和 + 泛光 + 色噪」 =====
+  // 调色烘成 33³ 的 3D LUT：在 Oklab 里按色相加饱和、转色相（天空海水偏钴蓝紫，肤色暗处偏红、亮处偏黄，绿色偏黄），
+  // 三段分离色调（暗部暖红棕、中间调淡紫、高光黄绿），最后 R/G/B 各走一条数码相机的高反差曲线并各自削顶，
+  // 亮部会像旧 CCD 一样自然溢成黄白。
+  const GN=33;let GL=null;
+  const s2l=v=>v<=.04045?v/12.92:Math.pow((v+.055)/1.055,2.4),l2s=v=>v<=.0031308?v*12.92:1.055*Math.pow(v,1/2.4)-.055;
+  function hbump(h,c,wd){let d=Math.abs(h-c)%360;if(d>180)d=360-d;return d>=wd?0:.5+.5*Math.cos(Math.PI*d/wd);}
+  function mcurve(P){const n=P.length,dx=[],m=[],s=[];for(let i=0;i<n-1;i++){dx[i]=P[i+1][0]-P[i][0];s[i]=(P[i+1][1]-P[i][1])/dx[i];}   // 单调三次插值
+    m[0]=s[0];m[n-1]=s[n-2];for(let i=1;i<n-1;i++)m[i]=s[i-1]*s[i]<=0?0:(s[i-1]+s[i])/2;
+    for(let i=0;i<n-1;i++){if(s[i]===0){m[i]=m[i+1]=0;continue;}const a=m[i]/s[i],b=m[i+1]/s[i],t=a*a+b*b;if(t>9){const k=3/Math.sqrt(t);m[i]=k*a*s[i];m[i+1]=k*b*s[i];}}
+    return x=>{if(x<=P[0][0])return P[0][1];if(x>=P[n-1][0])return P[n-1][1];let i=0;while(x>P[i+1][0])i++;const hh=dx[i],t=(x-P[i][0])/hh,t2=t*t,t3=t2*t;
+      return(2*t3-3*t2+1)*P[i][1]+(t3-2*t2+t)*hh*m[i]+(-2*t3+3*t2)*P[i+1][1]+(t3-t2)*hh*m[i+1];};}
+  const gTone=mcurve([[0,.03],[.06,.052],[.15,.128],[.3,.297],[.45,.48],[.6,.67],[.75,.84],[.86,.95],[.94,.995],[1,1],[2,1]]);
+  function glowGrade(r,g,b,o){
+    const k=1.45;let R=s2l(r)*k,G=s2l(g)*k,Bl=s2l(b)*k;                                         // 机内多给约 +0.5EV（旧卡片机爱过曝）
+    const l=Math.cbrt(.4122214708*R+.5363325363*G+.0514459929*Bl),m=Math.cbrt(.2119034982*R+.6806995451*G+.1073969566*Bl),s=Math.cbrt(.0883024619*R+.2817188376*G+.6299787005*Bl);
+    let Lk=.2104542553*l+.793617785*m-.0040720468*s,A=1.9779984951*l-2.428592205*m+.4505937099*s,Bk=.0259040371*l+.7827717662*m-.808675766*s;
+    const C=Math.hypot(A,Bk);let h=Math.atan2(Bk,A)*57.29578;if(h<0)h+=360;
+    const wW=hbump(h,55,55),wS=hbump(h,44,20),wR=hbump(h,25,22),wB=hbump(h,255,40),wC=hbump(h,225,30),wG=hbump(h,140,38),wM=hbump(h,325,45),wBC=Math.max(wB,wC),hiL=sm(.6,.95,Lk);
+    // 转色相：蓝/青往钴蓝(262°)收拢，绿偏黄，肤色从粉往橙推，暖色暗处偏红、亮处略偏黄
+    const dh=wB*ci(262-h,-6,14)+wC*ci(250-h,0,18)-wG*14+wS*16+wW*ci((Lk-.6)*30,-6,1);
+    // 按色相加饱和（暖色最多，亮部暖色再多一点，保住过曝前的橙黄）；近中性色不加，免得放大偏色
+    let gc=1.25+wW*(.7+.45*hiL)+wR*.5+wB*.2+wC*.1-wG*.05+wM*.2;gc=1+(gc-1)*sm(.003,.03,C);
+    const cm=.3-.1*wBC+.03*wW,C2=cm*Math.tanh(C*gc/cm);
+    Lk-=.07*wB*sm(.02,.1,C)*sm(.25,.7,Lk)+.12*wW*sm(.03,.1,C)*sm(.5,.95,Lk);                    // 天空压成钴蓝；亮肤色略压，免得一上来就削成白
+    const hr=(h+dh)/57.29578;A=C2*Math.cos(hr);Bk=C2*Math.sin(hr);
+    // 分离色调：暗部→暖棕(50°)  中间调→淡紫(275°)  高光→金黄(92°，蓝色和高饱和色不染)
+    const ws=1-sm(.06,.45,Lk),wm=sm(.3,.5,Lk)*(1-sm(.6,.85,Lk)),wh=sm(.55,.95,Lk)*(1-.85*wBC)*(1-.85*sm(.02,.08,C));
+    A+=ws*.02*.6428+wm*.016*.0872+wh*.045*-.0349;Bk+=ws*.02*.766+wm*.016*-.9962+wh*.045*.9994;
+    const L3=(Lk+.3963377774*A+.2158037573*Bk)**3,M3=(Lk-.1055613458*A-.0638541728*Bk)**3,S3=(Lk-.0894841775*A-1.291485548*Bk)**3;
+    R=4.0767416621*L3-3.3077115913*M3+.2309699292*S3;G=-1.2684380046*L3+2.6097574011*M3-.3413193965*S3;Bl=-.0041960863*L3-.7034186147*M3+1.707614701*S3;
+    const tb=gTone(l2s(Math.max(0,Bl)));
+    o[0]=gTone(l2s(Math.max(0,R)));o[1]=gTone(l2s(Math.max(0,G)));o[2]=tb*(1-.11*sm(.6,1,tb)*(1-wBC));
+  }
+  function glowLUT(r,g,b,o){
+    if(!GL){GL=new Float32Array(GN*GN*GN*3);const t=[0,0,0];let j=0;
+      for(let bi=0;bi<GN;bi++)for(let gi=0;gi<GN;gi++)for(let ri=0;ri<GN;ri++){glowGrade(ri/(GN-1),gi/(GN-1),bi/(GN-1),t);GL[j++]=t[0];GL[j++]=t[1];GL[j++]=t[2];}}
+    const N1=GN-1,fr=r*N1,fg=g*N1,fb=b*N1;let r0=fr|0,g0=fg|0,b0=fb|0;if(r0>=N1)r0=N1-1;if(g0>=N1)g0=N1-1;if(b0>=N1)b0=N1-1;
+    const dr=fr-r0,dg=fg-g0,db=fb-b0,sG=GN*3,sB=GN*GN*3,i0=b0*sB+g0*sG+r0*3;
+    for(let c=0;c<3;c++){const i=i0+c,c00=GL[i]+(GL[i+3]-GL[i])*dr,c10=GL[i+sG]+(GL[i+sG+3]-GL[i+sG])*dr,
+      c01=GL[i+sB]+(GL[i+sB+3]-GL[i+sB])*dr,c11=GL[i+sB+sG]+(GL[i+sB+sG+3]-GL[i+sB+sG])*dr,c0=c00+(c10-c00)*dg;o[c]=c0+(c01+(c11-c01)*dg-c0)*db;}
+  }
+  // 泛光：亮部的模糊光以「滤色」叠回并偏橙，再加一层很淡的「变亮」柔光（小镜头的眩光 + 过曝溢出）
+  function glowMix(r,g,b,bl,amt,o){
+    const lb=.299*bl[0]+.587*bl[1]+.114*bl[2],k=sm(.42,.95,lb)*amt,gr=bl[0]*k*.5,gg=bl[1]*k*.36,gb=bl[2]*k*.18;
+    r=1-(1-r)*(1-gr);g=1-(1-g)*(1-gg);b=1-(1-b)*(1-gb);
+    const d=.08*amt;o[0]=r+(Math.max(r,bl[0])-r)*d;o[1]=g+(Math.max(g,bl[1])-g)*d;o[2]=b+(Math.max(b,bl[2])-b)*d;return o;}
+  // CCD 噪点：低分辨率随机场双线性放大（横向略拉长，像 CCD 逐行读出）→ 成团的彩色/明暗斑块，外加一点细颗粒；削顶的高光里几乎没有
+  const NZ={};
+  function noiseField(w,h,cell){const cx=cell*1.6,gw=Math.ceil(w/cx)+2,gh=Math.ceil(h/cell)+2,k=gw+'x'+gh,f=NZ[k]||(NZ[k]={gw,gh,u:new Float32Array(gw*gh),v:new Float32Array(gw*gh),y:new Float32Array(gw*gh)});
+    for(let i=0;i<gw*gh;i++){f.u[i]=Math.random()*2-1;f.v[i]=Math.random()*2-1;f.y[i]=Math.random()*2-1;}f.cx=cx;f.cy=cell;return f;}
+  function ccdNoise(r,g,b,f,x,y,w,amt,o){
+    const X=x/f.cx,Y0=y/f.cy,x0=X|0,y0=Y0|0,tx=X-x0,ty=Y0-y0,gw=f.gw,i=y0*gw+x0,w00=(1-tx)*(1-ty),w10=tx*(1-ty),w01=(1-tx)*ty,w11=tx*ty,
+      U=f.u[i]*w00+f.u[i+1]*w10+f.u[i+gw]*w01+f.u[i+gw+1]*w11,V=f.v[i]*w00+f.v[i+1]*w10+f.v[i+gw]*w01+f.v[i+gw+1]*w11,N=f.y[i]*w00+f.y[i+1]*w10+f.y[i+gw]*w01+f.y[i+gw+1]*w11;
+    const Yl=.299*r+.587*g+.114*b,a=amt*(.45+.55*(1-Yl))*(1-sm(.8,.98,Math.max(r,g,b)*.5+Yl*.5)),cb=U*.04*a,cr=V*.034*a,n=(N*.036+(Math.random()-.5)*.018)*a;
+    o[0]=r+n+1.402*cr;o[1]=g+n-.344*cb-.714*cr;o[2]=b+n+1.772*cb;return o;}
   function proc(src,sx,sy,sw,sh,w,h,mirror,boost,kind){
-    const b=B(w,h),g=b.g,n=w*h,{R,G,L,r0,g0,b0,Y,I,Q}=b,F=FXS[fx],p=P[F],u=w/1000,t=time;
+    const b=B(w,h),g=b.g,n=w*h,{R,G,L}=b,F=FXS[fx],p=P[F],u=w/1000;
     g.save();if(mirror){g.translate(w,0);g.scale(-1,1);}g.imageSmoothingEnabled=true;g.drawImage(src,sx,sy,sw,sh,0,0,w,h);g.restore();
     const img=g.getImageData(0,0,w,h),a=img.data,raw=new Uint8ClampedArray(a);
     const needBig=p.iblur||p.bloomInt||p.hal||p.glow,bigR=Math.max(p.iblur?Math.max(2,24*p.iblur):0,(p.bloomInt||p.hal)?10+50*Math.max(p.bloomRad||.4,p.hal||0):0,p.glow?4+56*(p.glowBlur||.5):0)*u;
@@ -3613,33 +3669,34 @@ const Camera=(()=>{
       if(lofi){r=Math.floor(r*steps)/steps;gg=Math.floor(gg*steps)/steps;bl=Math.floor(bl*steps)/steps;const k2=lofi*.15*sl;
         r+=(1-r)*k2;gg+=(.95-gg)*k2;bl+=(.85-bl)*k2;r+=Math.max(0,1-r)*.08*lofi;gg+=Math.max(0,1-gg)*.03*lofi;bl+=Math.max(0,1-bl)*.12*lofi;}
       r=ci(r,0,1);gg=ci(gg,0,1);bl=ci(bl,0,1);
+      if(p.lut){glowLUT(r,gg,bl,tmp);r=tmp[0];gg=tmp[1];bl=tmp[2];}
       if(gel){const l=.299*r+.587*gg+.114*bl;let fr=r*ab[0],fg=gg*ab[1],fb=bl*ab[2];const len=Math.hypot(fr+.001,fg+.001,fb+.001);
         fr+=((fr+.001)/len*l-fr)*p.gelLuma;fg+=((fg+.001)/len*l-fg)*p.gelLuma;fb+=((fb+.001)/len*l-fb)*p.gelLuma;const em=p.gelEmit*2*l*p.gelDens;
         r=ci(fr+gel[0]*em,0,1);gg=ci(fg+gel[1]*em,0,1);bl=ci(fb+gel[2]*em,0,1);}
       if(p.glow){ringAt(bd,w,h,x,y,(4+56*p.glowBlur)*u,tmp,1/255);const oL=.299*r+.587*gg+.114*bl,f=sm(.01,.3,(.299*tmp[0]+.587*tmp[1]+.114*tmp[2])-oL)*p.glow*3.5;
         r=ci(r+.12*tmp[0]*f+tmp[0]*p.glow*.3,0,1);gg=ci(gg+.1*tmp[1]*f+tmp[1]*p.glow*.3,0,1);bl=ci(bl+tmp[2]*f+tmp[2]*p.glow*.3,0,1);}
       R[q]=r;G[q]=gg;L[q]=bl;}
-    // NTSC（亮度/色度带宽、相位、Y/C 串扰）
-    if(p.ntscLuma!=null){for(let q=0;q<n;q++){Y[q]=.299*R[q]+.587*G[q]+.114*L[q];I[q]=.596*R[q]-.274*G[q]-.322*L[q];Q[q]=.211*R[q]-.523*G[q]+.312*L[q];}
-      const bY=Math.max(1,Math.round((1-p.ntscLuma)*15*u)),sI=Math.max(1,Math.round((1-p.ntscI)*40*u)),sQ=Math.max(1,Math.round((1-p.ntscQ)*60*u)),e3=Math.max(1,Math.round(3*u)),an=p.phase*Math.PI,ca=Math.cos(an),sa=Math.sin(an);
-      for(let y=0;y<h;y++){const o=y*w;for(let x=0;x<w;x++){const q=o+x;let yy=Y[q]*.5+(Y[o+ci(x-bY,0,w-1)]+Y[o+ci(x+bY,0,w-1)])*.25,ii=I[q]*.5+(I[o+ci(x-sI,0,w-1)]+I[o+ci(x+sI,0,w-1)])*.25,qq=Q[q]*.5+(Q[o+ci(x-sQ,0,w-1)]+Q[o+ci(x+sQ,0,w-1)])*.25;
-        const rb=(Y[q]-Y[o+ci(x+e3,0,w-1)])*p.cross*15;ii+=Math.sin(x/u*.8+t*20)*rb;qq+=Math.cos(x/u*.8+t*20)*rb;const ni=ii*ca-qq*sa,nq=ii*sa+qq*ca;
-        R[q]=ci(yy+.956*ni+.621*nq,0,1);G[q]=ci(yy-.272*ni-.647*nq,0,1);L[q]=ci(yy-1.106*ni+1.703*nq,0,1);}}}
-    // BLOOM / HALATION / FLARE / CRT 扫描线 / 暗角 / 颗粒 / 灰尘
+    // GLOW：泛光取自调色后的画面（而不是原图），并准备 CCD 斑块状色噪
+    let gd=null,gR=0,nz=null;
+    if(p.bloomG){for(let q=0;q<n;q++){const i=q*4;a[i]=R[q]*255;a[i+1]=G[q]*255;a[i+2]=L[q]*255;}g.putImageData(img,0,0);
+      gR=Math.max(1.5,34*u);gd=blurred(g.canvas,w,h,Math.max(2,gR/2.2));}
+    if(p.dgn)nz=noiseField(w,h,Math.max(1.5,6*u));
+    // BLOOM / HALATION / FLARE / 暗角 / 颗粒 / 灰尘
     const th=p.bloomThresh!=null?p.bloomThresh:.75,bR=(10+50*Math.max(p.bloomRad||.4,p.hal||0))*u,fl=p.flare||0,fR=(p.bloomRad||.4)*8*u;
-    for(let y=0;y<h;y++){const scan=p.scan?Math.sin(y/h*400*Math.PI):0;for(let x=0;x<w;x++){const q=y*w+x,i=q*4;let r=R[q],gg=G[q],bl=L[q];
+    for(let y=0;y<h;y++){for(let x=0;x<w;x++){const q=y*w+x,i=q*4;let r=R[q],gg=G[q],bl=L[q];
       if(p.bloomInt||p.hal){ringAt(bd,w,h,x,y,bR,tmp,1/255);if(p.bloomInt){const k2=p.bloomInt*2/Math.max(1-th,1e-4);r+=Math.max(0,tmp[0]-th)*k2;gg+=Math.max(0,tmp[1]-th)*k2;bl+=Math.max(0,tmp[2]-th)*k2;}
         if(p.hal){const t8=th*.8;r+=Math.max(0,tmp[0]-t8)*p.hal*1.5;gg+=Math.max(0,tmp[1]-t8)*.1*p.hal*1.5;}}
       if(fl){let f=0;const o=y*w;[[2,.15],[1,.35],[-1,.35],[-2,.15]].forEach(([m,wt])=>{const X=ci(Math.round(x+m*fR),0,w-1),j=(o+X)*4;f+=Math.max(0,(raw[j]+raw[j+1]+raw[j+2])/765-th)*wt;});r+=f*fl*.1;gg+=f*fl*.4;bl+=f*fl;}
-      if(p.scan){const wgt=.9-.75*Math.min(1,(.299*r+.587*gg+.114*bl)**2);const m=1+((scan*.5+.5)-1)*p.scan*wgt;r*=m;gg*=m;bl*=m;}
+      if(gd){ringAt(gd,w,h,x,y,gR,tmp,1/255);const o=glowMix(r,gg,bl,tmp,p.bloomG,tmp2);r=o[0];gg=o[1];bl=o[2];}
       if(p.vig){const dx=x/w-.5,dy=y/h-.5,v=1-sm(.1,.5,dx*dx+dy*dy),m=1+(v-1)*p.vig;r*=m;gg*=m;bl*=m;}
+      if(nz){const o=ccdNoise(r,gg,bl,nz,x,y,w,p.dgn,tmp2);r=o[0];gg=o[1];bl=o[2];}
       if(p.nLuma){const nn=(Math.random()-.5)*p.nLuma*.4;r+=nn;gg+=nn;bl+=nn;}
       if(p.nChroma){r+=(Math.random()-.5)*p.nChroma*.4;gg+=(Math.random()-.5)*p.nChroma*.4;bl+=(Math.random()-.5)*p.nChroma*.4;}
       a[i]=ci(r*255,0,255);a[i+1]=ci(gg*255,0,255);a[i+2]=ci(bl*255,0,255);}}
     if(p.dust){const k2=n*.00004*p.dust*4;for(let j=0;j<k2;j++){const q=Math.floor(Math.random()*n)*4,v=Math.random()<.5?25:240;a[q]=a[q+1]=a[q+2]=v;}}
     g.putImageData(img,0,0);return b.c;
   }
-  const WR={photo:{DEFAULT:[900,1200],DV:[720,960],CCD:[600,800],VHS:[480,640]},video:[240,320],view:[120,160]};
+  const WR={photo:{DEFAULT:[900,1200],DV:[720,960],CCD:[600,800],GLOW:[480,640]},video:[240,320],view:[120,160]};
   function shoot(kind,src,sx,sy,sw,sh,dst,dg,mirror,boost){const F=FXS[fx],[w,h]=kind==='photo'?WR.photo[F]:WR[kind],c=proc(src,sx,sy,sw,sh,w,h,mirror,boost,kind);
     dg.imageSmoothingEnabled=true;dg.drawImage(c,0,0,dst.width,dst.height);}
   function nextFx(){fx=(fx+1)%FXS.length;SFX.key();flash(FXS[fx]);}
@@ -3677,7 +3734,7 @@ const Camera=(()=>{
       const [out,og]=mk(1200,1600);
       const [sx,sy,sw,sh]=crop(vw,vh,3,4);shoot('photo',camV,sx,sy,sw,sh,out,og,facing==='user',boost);
       if(flashOn)setTorch(false);
-      photoBlob=await new Promise(r=>out.toBlob(r,'image/jpeg',{DEFAULT:.9,DV:.62,CCD:.86,VHS:.8}[FXS[fx]]));
+      photoBlob=await new Promise(r=>out.toBlob(r,'image/jpeg',{DEFAULT:.9,DV:.62,CCD:.86,GLOW:.8}[FXS[fx]]));
       if(photoImg&&photoImg.src){try{URL.revokeObjectURL(photoImg.src);}catch(e){}}
       photoImg=new Image();photoImg.src=URL.createObjectURL(photoBlob);
       phase='photoPreview';App.refresh();
