@@ -12,13 +12,14 @@ export class View {
   get vh() { return Math.max(40, this.h - this.inset); }
   /** The panel changed height: glide the photo into the new free area (canvas is not resized). */
   setInset(b) {
-    // the photo area reserves room for the tallest tool panel, so opening / switching tools never moves it
+    // The photo is laid out ONCE for a fixed bottom reserve (room for the tallest tool panel).
+    // Opening, switching or closing tools only updates the fit used by future "fit" actions:
+    // the photo on screen never moves.
     const eff = Math.max(b, Math.min(this.reserve || 0, this.h * 0.45));
-    if (Math.abs(eff - this.inset) < 0.5) return;
-    const dy = (this.inset - eff) / 2; const first = this.inset === 0; this.inset = eff; this.computeFit();
-    if (!this.iw) return;
-    if (this.fitted) { const s = this.fit, x = (this.w - this.iw * s) / 2, y = (this.vh - this.ih * s) / 2; if (first) { this.s = s; this.x = x; this.y = y; this.changed(); } else this.animateTo(s, x, y, 260, true); }
-    else this.animateTo(this.s, this.x, this.y + dy, 260);
+    const first = this.inset === 0;
+    if (Math.abs(eff - this.inset) < 0.5 && !first) return;
+    this.inset = eff; this.computeFit();
+    if (first && this.iw && this.fitted) this.fitNow();
   }
   /** Stage resized (e.g. the tool panel opened). A fitted photo glides to the new fit instead of jumping. */
   setStage(w, h, dpr) {

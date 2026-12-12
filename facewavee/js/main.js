@@ -5,7 +5,7 @@ import { Doc } from './core/document.js';
 import { View, Gestures } from './core/view.js';
 import { IO } from './core/io.js';
 import { IMAGE_COMPOSE, DISC } from './core/shaders.js';
-import { store, nextFrame, wait, clamp } from './core/util.js';
+import { store, nextFrame, wait, clamp, isIOS } from './core/util.js';
 import { UI } from './ui/ui.js';
 import { Overlay } from './ui/overlay.js';
 import { SmoothTool, WhitenTool, DetailsTool, TonesTool } from './tools/retouch.js';
@@ -22,7 +22,20 @@ const LOUPE_R = 62;
 
 class App {
   constructor() {
-    const fitApp = () => document.documentElement.style.setProperty('--app-h', window.innerHeight + 'px');
+    // iOS home-screen apps (standalone + black-translucent status bar) report a viewport that is
+    // shorter than the screen by the status-bar height while the page starts at the very top,
+    // which leaves an empty band under the toolbar. Use the real screen height there.
+    const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+    const fitApp = () => {
+      let h = window.innerHeight;
+      if (standalone && isIOS) {
+        const portrait = window.matchMedia('(orientation: portrait)').matches;
+        const screenH = portrait ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
+        if (screenH > h && screenH - h < 120) h = screenH;
+      }
+      document.documentElement.style.setProperty('--app-h', h + 'px');
+      document.documentElement.classList.toggle('standalone', standalone);
+    };
     fitApp(); window.addEventListener('resize', fitApp); window.addEventListener('orientationchange', () => setTimeout(fitApp, 300));
     if (window.visualViewport) window.visualViewport.addEventListener('resize', fitApp);
     // new defaults (e.g. Reshape strength 20%, Patch softness 80%) replace values saved by older versions
@@ -109,7 +122,7 @@ class App {
     const st = this.stage.getBoundingClientRect(), d = this.dock.getBoundingClientRect();
     const inset = Math.max(0, st.bottom - d.top);
     // tallest tool panel (Filters / Frames ≈ 280px) + the dock's bottom padding
-    this.view.reserve = 286 + (parseFloat(getComputedStyle(this.dock).paddingBottom) || 0);
+    if (!this.view.reserve) this.view.reserve = 300 + (parseFloat(getComputedStyle(this.dock).paddingBottom) || 0);
     document.documentElement.style.setProperty('--dock-h', inset + 'px');
     this.view.setInset(inset);
   }
@@ -327,7 +340,15 @@ window.addEventListener('DOMContentLoaded', () => {
   try { window.app = new App(); } catch (err) { console.error(err); }
   // offline / installable PWA (GitHub Pages is https; localhost works for testing)
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-    navigator.serviceWorker.register('./sw.js').then(reg => {
+    let reloaded = false;
+    const hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || reloaded) return;
+      if (window.app && window.app.doc.canUndo) return;      // never throw away edits
+      reloaded = true; location.reload();
+    });
+    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(reg => {
+      reg.update().catch(() => {});
       reg.addEventListener('updatefound', () => {
         const nw = reg.installing; if (!nw) return;
         nw.addEventListener('statechange', () => {
