@@ -8,7 +8,7 @@ export class PatchTool extends Tool {
   constructor(app) {
     super(app);
     this.rScreen = this.pref('radius', 40);
-    this.feather = this.pref('feather', 0.45);
+    this.feather = this.pref('feather', 0.8);
     this.active = null;           // { tx, ty, sx, sy, r, rot, flip }
     this.undoStack = []; this.redoStack = [];
     this.drag = null;
@@ -17,7 +17,6 @@ export class PatchTool extends Tool {
     this.wb = this.doc.tex;
     this.makeLow();
     this.progs = this.app.progPair('patch', PATCH_COMPOSE);
-    this.app.tipOnce('patch-rotate', 'Tip: twist two fingers on a patch to rotate it for a better match');
   }
   makeLow() {
     if (this.low) this.low.dispose();
@@ -57,7 +56,7 @@ export class PatchTool extends Tool {
     this.active = { tx: p.x, ty: p.y, sx, sy, r, rot: 0, flip: false };
     this.redoStack = [];
     this.changed = true;
-    this.app.ui.refreshHistory(); this.app.requestRender();
+    this.app.ui.refreshHistory(); this.app.ui.refreshTool(); this.app.requestRender();
   }
   bake() {
     if (!this.active) return;
@@ -141,22 +140,20 @@ export class PatchTool extends Tool {
     o.patch(a);
   }
   buildPanel(P) {
-    P.note('Tap a blemish to patch it · drag the circles · pinch or twist to resize and rotate');
-    P.slider('Patch size', 14, 160, Math.round(this.rScreen), v => {
-      this.rScreen = v; this.setPref('radius', v);
-      if (this.active) { this.active.r = v / this.app.view.s; this.app.requestRender(); }
-    }, { advanced: true, fmt: v => Math.round(v) });
-    P.slider('Edge softness', 10, 90, Math.round(this.feather * 100), v => { this.feather = v / 100; this.setPref('feather', this.feather); this.app.requestRender(); }, { advanced: true, fmt: v => v + '%' });
-    P.button('Flip', 'flip', () => { if (this.active) { this.active.flip = !this.active.flip; this.app.requestRender(); } });
-    P.button('Rotate', 'rotate', () => { if (this.active) { this.active.rot += Math.PI / 4; this.app.requestRender(); } });
-    P.button('New source', 'shuffle', () => {
+    P.note(this.active ? 'Drag a circle to move it · pinch or twist to resize / rotate · tap it to mirror' : 'Tap a blemish to patch it');
+    P.dial([
+      { id: 'size', label: 'Size', min: 14, max: 160, def: 40, get: () => Math.round(this.rScreen), set: v => { this.rScreen = v; this.setPref('radius', v); if (this.active) this.active.r = v / this.app.view.s; this.app.requestRender(); } },
+      { id: 'soft', label: 'Softness', min: 10, max: 95, def: 80, get: () => Math.round(this.feather * 100), set: v => { this.feather = v / 100; this.setPref('feather', this.feather); this.app.requestRender(); }, fmt: v => v + '%' },
+    ], this.dialSel || 'size', id => { this.dialSel = id; });
+    P.action('Flip', 'flip', () => { if (this.active) { this.active.flip = !this.active.flip; this.app.requestRender(); } });
+    P.action('Rotate', 'rotate', () => { if (this.active) { this.active.rot += Math.PI / 4; this.app.requestRender(); } });
+    P.action('New source', 'shuffle', () => {
       const a = this.active; if (!a) return;
       const ang = Math.atan2(a.sy - a.ty, a.sx - a.tx) + Math.PI / 3, d = dist(a.sx, a.sy, a.tx, a.ty);
       a.sx = clamp(a.tx + Math.cos(ang) * d, a.r, this.wb.w - a.r); a.sy = clamp(a.ty + Math.sin(ang) * d, a.r, this.wb.h - a.r);
       this.app.requestRender();
     });
   }
-  static help = { title: 'Patch', items: [['tap', 'Tap a blemish to cover it'], ['drag', 'Drag the dashed circle to choose clean skin'], ['pinch', 'Pinch or twist the circles to resize and rotate'], ['tap2', 'Tap the patch to mirror it · tap elsewhere for another patch']] };
 }
 
 /* ------------------------------------------------------------------ */
@@ -195,8 +192,8 @@ export class RedEyeTool extends Tool {
   async apply() { if (!this.isDirty) return null; const out = this.wb; this.wb = this.doc.tex; return out; }
   dispose() { new Set([this.wb, ...this.undoStack, ...this.redoStack]).forEach(t => { if (t && t !== this.doc.tex) t.dispose(); }); this.undoStack = []; this.redoStack = []; }
   buildPanel(P) {
+    P.note('Zoom in and tap each pupil');
+    P.dial([{ id: 'size', label: 'Size', min: 10, max: 80, def: 26, get: () => Math.round(this.rScreen), set: v => { this.rScreen = v; this.setPref('radius', v); this.app.showBrushPreview(v); } }], 'size');
     P.modes(this.modes, this.mode, m => this.setMode(m));
-    P.slider('Size', 10, 80, this.rScreen, v => { this.rScreen = v; this.setPref('radius', v); this.app.showBrushPreview(v); }, { advanced: true, fmt: v => Math.round(v) });
   }
-  static help = { title: 'Red Eye', items: [['zoom', 'Zoom in on the eyes'], ['tap', 'Tap each pupil to fix it'], ['whiteeye', 'White Eye fixes glowing pet eyes']] };
 }

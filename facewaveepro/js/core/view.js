@@ -6,12 +6,18 @@ export class View {
     this.s = 1; this.x = 0; this.y = 0; this.fit = 1;
     this.w = 1; this.h = 1; this.iw = 0; this.ih = 0; this.dpr = 1;
     this.pad = 14; this._anim = null; this.onChange = null;
+    this.fitted = true;              // true while the photo is shown "fit to screen"
   }
+  /** Stage resized (e.g. the tool panel opened). A fitted photo glides to the new fit instead of jumping. */
   setStage(w, h, dpr) {
-    const refit = Math.abs(this.s - this.fit) < 1e-4;
+    const first = this.w <= 1;
     this.w = w; this.h = h; this.dpr = dpr;
     this.computeFit();
-    if (refit || !this.iw) this.fitNow(); else this.clampPan();
+    if (!this.iw) return;
+    if (this.fitted) {
+      const s = this.fit, x = (w - this.iw * s) / 2, y = (h - this.ih * s) / 2;
+      if (first) this.fitNow(); else this.animateTo(s, x, y, 220, true);
+    } else { this.clampPan(); this.changed(); }
   }
   setImage(iw, ih, refit = true) {
     const changed = iw !== this.iw || ih !== this.ih;
@@ -28,6 +34,7 @@ export class View {
     if (!this.iw) return;
     this.stop();
     this.s = this.fit; this.x = (this.w - this.iw * this.s) / 2; this.y = (this.h - this.ih * this.s) / 2;
+    this.fitted = true;
     this.changed();
   }
   changed() { if (this.onChange) this.onChange(); }
@@ -49,8 +56,9 @@ export class View {
   /** Device-pixel transform for shaders. */
   device() { return [this.s * this.dpr, this.x * this.dpr, this.y * this.dpr]; }
   stop() { if (this._anim) { this._anim(); this._anim = null; } }
-  animateTo(s, x, y, dur = 260) {
+  animateTo(s, x, y, dur = 260, keepFitted = false) {
     this.stop();
+    this.fitted = keepFitted || Math.abs(s - this.fit) < 1e-6;
     const s0 = this.s, x0 = this.x, y0 = this.y;
     this._anim = animate(dur, t => { this.s = s0 + (s - s0) * t; this.x = x0 + (x - x0) * t; this.y = y0 + (y - y0) * t; this.changed(); }, () => { this._anim = null; });
   }
@@ -139,12 +147,13 @@ export class Gestures {
       const scale = d / this.pinch.d, rot = ang - this.pinch.ang;
       if (this.mode === 'toolpinch') { this.h.pinchMove({ mid: m, midImg: this.view.toImage(m.x, m.y), scale, rot, d }); return; }
       const v = this.view;
+      v.fitted = false;
       v.s = clamp(this.pinch.s * scale, v.minS, v.maxS);
       v.x = m.x - this.pinch.ix * v.s; v.y = m.y - this.pinch.iy * v.s;
       v.changed();
     } else if (this.mode === 'tool') this.h.move(p, e);
     else if (this.mode === 'pan') {
-      const v = this.view; v.x = this.pan.vx + p.x - this.pan.x; v.y = this.pan.vy + p.y - this.pan.y; v.changed();
+      const v = this.view; if (Math.abs(p.x - this.pan.x) + Math.abs(p.y - this.pan.y) > 2) v.fitted = false; v.x = this.pan.vx + p.x - this.pan.x; v.y = this.pan.vy + p.y - this.pan.y; v.changed();
     }
   }
   up(e, cancelled) {
@@ -188,6 +197,7 @@ export class Gestures {
     const r = this.el.getBoundingClientRect();
     const k = e.ctrlKey ? 0.012 : 0.0022;
     this.view.stop();
+    this.view.fitted = false;
     this.view.zoomAt(e.clientX - r.left, e.clientY - r.top, this.view.s * Math.exp(-e.deltaY * k));
     this.view.changed();
   }

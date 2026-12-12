@@ -5,10 +5,7 @@ export class IO {
   constructor(app) {
     this.app = app;
     this.gallery = document.getElementById('fileGallery');
-    this.camera = document.getElementById('fileCamera');
-    const onPick = inp => () => { const f = inp.files && inp.files[0]; inp.value = ''; if (f) this.open(f); };
-    this.gallery.addEventListener('change', onPick(this.gallery));
-    this.camera.addEventListener('change', onPick(this.camera));
+    this.gallery.addEventListener('change', () => { const f = this.gallery.files && this.gallery.files[0]; this.gallery.value = ''; if (f) this.open(f); });
     // drag & drop and paste (desktop)
     const stage = document.getElementById('stage');
     ['dragenter', 'dragover'].forEach(n => document.addEventListener(n, e => { e.preventDefault(); stage.classList.add('drop'); }));
@@ -16,10 +13,13 @@ export class IO {
     document.addEventListener('drop', e => { const f = e.dataTransfer && [...e.dataTransfer.files].find(f => f.type.startsWith('image/')); if (f) this.open(f); });
     document.addEventListener('paste', e => { const it = [...((e.clipboardData || {}).items || [])].find(i => i.type.startsWith('image/')); if (it) this.open(it.getAsFile()); });
   }
-  async pick(camera) {
-    if (this.app.tool) await this.app.closeTool(false);
-    if (this.app.doc.canUndo && !(await this.app.ui.confirm('Open a new photo?', 'Unsaved changes to the current photo will be lost.', 'Open'))) return;
-    (camera ? this.camera : this.gallery).click();
+  async pick() {
+    // the file picker must open inside the tap: ask about unsaved work only when there is some
+    if (this.app.doc.canUndo || this.app.tool) {
+      if (!(await this.app.ui.confirm('Open a new photo?', 'Unsaved changes to the current photo will be lost.', 'Choose Photo'))) return;
+      if (this.app.tool) await this.app.closeTool(false);
+    }
+    this.gallery.click();
   }
   limits() {
     const g = this.app.glw, mem = navigator.deviceMemory || 4;
@@ -83,7 +83,7 @@ export class IO {
     const stamp = new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '').replace(/^(\d{8})(\d{6})$/, '$1-$2');
     const file = new File([blob], `${name}-${stamp}.jpg`, { type: 'image/jpeg' });
     let canShare = false; try { canShare = !!(navigator.canShare && navigator.canShare({ files: [file] })); } catch (_) {}
-    this.app.ui.saveSheet(blob, file, canShare, isIOS);
+    this.app.ui.saveSheet(blob, file, canShare);
   }
   async exportDoc() {
     const s = this.app.doc.current();

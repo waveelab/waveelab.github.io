@@ -1,8 +1,7 @@
-// Facewavee Pro — Frames, Crop and Compare (before/after collage).
+// Facewavee Pro — Frames and Crop.
 import { Tool } from './base.js';
 import { OVERLAY_COMPOSE } from '../core/shaders.js';
 import { CLASSIC, ARTISTIC, FRAME_COLORS, renderFrame } from '../core/frames.js';
-import { LAYOUTS, renderCollage } from '../core/collage.js';
 import { clamp, makeCanvas, pixelsToCanvas } from '../core/util.js';
 
 /* ================================================================== */
@@ -50,10 +49,9 @@ export class FramesTool extends Tool {
     const items = [{ id: 'none', name: 'None', thumb: () => this.thumb(null) }, ...this.list().map(f => ({ id: f.id, name: f.name, thumb: () => this.thumb(f) }))];
     P.items(items, this.frame ? this.frame.id : 'none', id => this.select(id === 'none' ? null : this.list().find(f => f.id === id)), { cacheKey: 'frames-' + this.tab + this.color + this.seed });
     P.swatches(FRAME_COLORS.map(h => ({ id: h, name: h, hex: h })), this.color, s => { this.color = s.hex; this.setPref('color', s.hex); if (this.frame) this.rebuild(); this.app.ui.refreshTool(); });
-    P.toggle('Paper texture', this.paper, v => { this.paper = v; this.app.requestRender(); });
-    if (this.tab === 'artistic') P.button('Shuffle', 'shuffle', () => { this.seed = (this.seed * 7919 + 13) % 100000; if (this.frame) this.rebuild(); this.app.ui.refreshTool(); });
+    P.action('Paper', 'paper', () => { this.paper = !this.paper; this.app.requestRender(); this.app.ui.refreshTool(); }, { on: this.paper });
+    if (this.tab === 'artistic') P.action('Shuffle', 'shuffle', () => { this.seed = (this.seed * 7919 + 13) % 100000; if (this.frame) this.rebuild(); this.app.ui.refreshTool(); });
   }
-  static help = { title: 'Frames', items: [['palette', 'Pick a Classic or Artistic frame'], ['palette', 'Choose the frame colour'], ['paper', 'Add a paper texture for a printed look']] };
 }
 
 /* ================================================================== */
@@ -168,44 +166,10 @@ export class CropTool extends Tool {
   dispose() { if (this.tex) this.tex.dispose(); this.app.view.setImage(this.doc.w, this.doc.h, true); }
   buildPanel(P) {
     P.chips(RATIOS.map(r => ({ id: r.id, label: r.id === this.ratioId && this.portrait ? r.label.split(':').reverse().join(':') : r.label })), this.ratioId, id => this.setRatio(id));
-    P.button('Rotate', 'rotate', () => { this.rot = (this.rot + 1) % 4; this.changed = true; this.rebuildWork(true); });
-    P.button('Flip', 'flip', () => { this.flipH = !this.flipH; this.changed = true; this.rebuildWork(false); });
-    P.button('Flip V', 'flipv', () => { this.flipV = !this.flipV; this.changed = true; this.rebuildWork(false); });
-    P.button('Reset', 'restore', () => { this.rot = 0; this.flipH = this.flipV = false; this.angle = 0; this.ratioId = 'free'; this.portrait = false; this.rebuildWork(true); this.app.ui.refreshTool(); });
-    P.slider('Straighten', -45, 45, this.angle, v => { this.angle = v; this.changed = true; clearTimeout(this._t); this._t = setTimeout(() => this.rebuildWork(false), 60); }, { fmt: v => (v > 0 ? '+' : '') + v + '°', advanced: true, center: true });
+    P.dial([{ id: 'angle', label: 'Straighten', min: -45, max: 45, def: 0, center: true, get: () => this.angle, set: v => { this.angle = v; this.changed = true; clearTimeout(this._t); this._t = setTimeout(() => this.rebuildWork(false), 40); }, fmt: v => (v > 0 ? '+' : '') + v + '°' }], 'angle');
+    P.action('Rotate', 'rotate', () => { this.rot = (this.rot + 1) % 4; this.changed = true; this.rebuildWork(true); });
+    P.action('Flip', 'flip', () => { this.flipH = !this.flipH; this.changed = true; this.rebuildWork(false); });
+    P.action('Flip V', 'flipv', () => { this.flipV = !this.flipV; this.changed = true; this.rebuildWork(false); });
+    P.action('Reset', 'restore', () => { this.rot = 0; this.flipH = this.flipV = false; this.angle = 0; this.ratioId = 'free'; this.portrait = false; this.rebuildWork(true); this.app.ui.refreshTool(); });
   }
-  static help = { title: 'Crop', items: [['ratio', 'Choose a ratio — tap it again for portrait'], ['drag', 'Drag the corners and edges, drag inside to move'], ['rotate', 'Rotate, flip or straighten the photo']] };
-}
-
-/* ================================================================== */
-export class CompareTool extends Tool {
-  static id = 'compare'; static title = 'Compare';
-  constructor(app) { super(app); this.layout = this.pref('layout', 'side'); this.labels = this.pref('labels', true); this.theme = this.pref('theme', 'light'); this.split = 0.5; this.applyIcon = 'share'; }
-  async enter() {
-    this.before = this.doc.originalCanvas(); this.after = this.doc.canvas();
-    this.tex = null; this.rebuild();
-  }
-  rebuild() {
-    this.out = renderCollage(this.before, this.after, { layout: this.layout, labels: this.labels, theme: this.theme, split: this.split });
-    if (this.tex && (this.tex.w !== this.out.width || this.tex.h !== this.out.height)) { this.tex.dispose(); this.tex = null; }
-    if (!this.tex) this.tex = this.g.fromSource(this.out); else this.tex.upload(this.out);
-    const [w, h] = this.dims();
-    if (this.app.view.iw !== w || this.app.view.ih !== h) this.app.view.setImage(w, h, true);
-    this.app.requestRender();
-  }
-  dims() { return [this.out.width, this.out.height]; }
-  render(v, clip) { this.app.drawImage(this.tex, v, clip); }
-  wantsOneFinger() { return this.layout === 'split' || this.layout === 'diagonal'; }
-  down(p) { this.move(p); }
-  move(p) { this.split = clamp(p.img.x / this.out.width, 0.05, 0.95); clearTimeout(this._t); this._t = setTimeout(() => this.rebuild(), 0); }
-  up() {}
-  get isDirty() { return true; }
-  async apply() { await this.app.shareCanvas(this.out, this.doc.name + '-before-after'); return null; }
-  dispose() { if (this.tex) this.tex.dispose(); this.app.view.setImage(this.doc.w, this.doc.h, true); }
-  buildPanel(P) {
-    P.chips(LAYOUTS.map(l => ({ id: l.id, label: l.name })), this.layout, id => { this.layout = id; this.setPref('layout', id); this.rebuild(); this.app.ui.refreshTool(); });
-    P.toggle('Labels', this.labels, v => { this.labels = v; this.setPref('labels', v); this.rebuild(); });
-    P.chips([{ id: 'light', label: 'White' }, { id: 'dark', label: 'Black' }], this.theme, id => { this.theme = id; this.setPref('theme', id); this.rebuild(); this.app.ui.refreshTool(); });
-  }
-  static help = { title: 'Compare', items: [['palette', 'Pick a before/after layout'], ['drag', 'Drag the divider on Split and Diagonal'], ['share', 'Tap the share button to save or send the picture']] };
 }

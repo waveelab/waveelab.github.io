@@ -7,12 +7,13 @@
 <meta name="theme-color" content="#000000">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Facewavee">
 <meta name="format-detection" content="telephone=no">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
 <link rel="stylesheet" href="css/app.css">
 <title>Facewavee Pro</title>
 </head>
@@ -38,7 +39,7 @@
       </div>
       <h1><b>FACEWAVEE</b><i>PRO</i></h1>
       <p>Start by opening a portrait</p>
-      <div class="wbtns"><button id="wOpen" class="btn pri"></button><button id="wCamera" class="btn ghost"></button></div>
+      <div class="wbtns"><button id="wOpen" class="btn pri"></button></div>
       <small>Everything runs on your device · nothing is uploaded</small>
     </section>
     <div id="hud" aria-live="polite"></div>
@@ -48,12 +49,12 @@
   <footer id="dock">
     <nav id="toolbar" aria-label="Tools"></nav>
     <div id="toolui" hidden>
-      <div id="advanced" hidden></div>
       <div id="strip"></div>
-      <div id="modes"></div>
+      <div id="dial" hidden></div>
+      <div id="actions" hidden></div>
       <div id="actionbar">
         <button class="ab" id="tCancel" aria-label="Cancel"></button>
-        <div class="abmid"><button class="ab sm" id="tHelp" aria-label="Help"></button><button class="ab sm" id="tAdv" aria-label="Brush settings"></button></div>
+        <div id="modes"></div>
         <button class="ab ok" id="tApply" aria-label="Apply"></button>
       </div>
     </div>
@@ -61,10 +62,9 @@
 </div>
 
 <div id="layer"></div>
-<div id="busy"><div class="spin"></div><span id="busyTxt">Processing</span></div>
+<div id="busy"><div class="pill"><div class="spin"></div><span id="busyTxt">Working</span></div></div>
 
 <input type="file" id="fileGallery" accept="image/*" hidden>
-<input type="file" id="fileCamera" accept="image/*" capture="user" hidden>
 
 <script type="module" src="js/main.js"></script>
 <noscript><p style="color:#fff;padding:24px">Facewavee Pro needs JavaScript.</p></noscript>

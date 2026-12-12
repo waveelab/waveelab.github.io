@@ -8,19 +8,25 @@ import { IMAGE_COMPOSE, DISC } from './core/shaders.js';
 import { store, nextFrame, wait, clamp } from './core/util.js';
 import { UI } from './ui/ui.js';
 import { Overlay } from './ui/overlay.js';
-import { SmoothTool, WhitenTool, DetailsTool, TonesTool, DefocusTool } from './tools/retouch.js';
+import { SmoothTool, WhitenTool, DetailsTool, TonesTool } from './tools/retouch.js';
 import { ReshapeTool } from './tools/reshape.js';
 import { PatchTool, RedEyeTool } from './tools/patch.js';
 import { FiltersTool } from './tools/filters.js';
-import { FramesTool, CropTool, CompareTool } from './tools/layout.js';
+import { FramesTool, CropTool } from './tools/layout.js';
 
-const TOOLS = [WhitenTool, SmoothTool, DetailsTool, ReshapeTool, PatchTool, TonesTool, RedEyeTool, DefocusTool, FiltersTool, FramesTool, CropTool, CompareTool];
-CompareTool.icon = 'collage';
+// bottom toolbar order
+const TOOLS = [ReshapeTool, SmoothTool, DetailsTool, PatchTool, WhitenTool, TonesTool, RedEyeTool, FiltersTool, FramesTool, CropTool];
+const PREFS_VERSION = 3;
 
 const LOUPE_R = 62;
 
 class App {
   constructor() {
+    // new defaults (e.g. Reshape strength 20%, Patch softness 80%) replace values saved by older versions
+    if (store.get('ver', 0) < PREFS_VERSION) {
+      store.keys().filter(k => /^(tool|help|tip)\./.test(k) || k === 'tips' || k === 'advOpen').forEach(k => store.del(k));
+      store.set('ver', PREFS_VERSION);
+    }
     this.loop = this.loop.bind(this);
     this._last = performance.now();
     this.stage = document.getElementById('stage');
@@ -59,9 +65,12 @@ class App {
     const r = this.stage.getBoundingClientRect();
     const dpr = Math.min(window.devicePixelRatio || 1, 3);
     const W = Math.max(1, Math.round(r.width * dpr)), H = Math.max(1, Math.round(r.height * dpr));
-    if (this.cv.width !== W || this.cv.height !== H) { this.cv.width = W; this.cv.height = H; }
+    const resized = this.cv.width !== W || this.cv.height !== H;
+    if (resized) { this.cv.width = W; this.cv.height = H; }
     this.overlay.resize(r.width, r.height, dpr);
     this.view.setStage(r.width, r.height, dpr);
+    // resizing a canvas clears it: draw again right now (before the browser paints) so nothing flashes
+    if (resized) this.render();
     this.requestRender();
   }
   requestRender(continuous) {
@@ -171,7 +180,7 @@ class App {
       longPress: p => !!app.tool && app.tool.longPress(p),
       doubleTap: p => {
         if (app.tool && app.tool.doubleTap(p) === false) return;
-        if (app.tool && !app.tool.usesLoupe && app.tool.constructor.id !== 'filters' && !['crop', 'compare', 'frames'].includes(app.tool.constructor.id)) return;
+        if (app.tool && !app.tool.usesLoupe && !['crop', 'frames', 'reshape'].includes(app.tool.constructor.id)) return;
         app.view.quickZoom(p.x, p.y); app.ui.refreshHistory();
       },
       pinchStart: info => !!app.tool && app.tool.pinchStart(info),
@@ -188,7 +197,6 @@ class App {
     this.view.setImage(this.doc.w, this.doc.h, true);
     this.ui.setLoaded(true);
     this.requestRender();
-    this.tipOnce('compare', 'Tip: hold the compare button to see the original');
   }
   closePhoto() { if (this.tool) this.closeTool(false); this.doc.close(); this.ui.setLoaded(false); this.requestRender(); }
   reloadOriginal() { this.doc.reloadOriginal(); this.view.setImage(this.doc.w, this.doc.h, true); this.requestRender(); }
@@ -210,7 +218,7 @@ class App {
 
   /* ---------------- tools ---------------- */
   async openTool(id) {
-    if (!this.doc.loaded) { this.io.pick(false); return; }
+    if (!this.doc.loaded) { this.io.pick(); return; }
     if (this.tool || this.opening) return;
     const T = TOOLS.find(t => t.id === id); if (!T) return;
     this.opening = true;
@@ -222,8 +230,8 @@ class App {
       });
       const [w, h] = this.tool.dims();
       this.view.setImage(w, h, false);
+      this.render();
       this.ui.showTool(this.tool);
-      this.ui.help(T);
       this.requestRender();
     } catch (err) {
       console.error(err);
@@ -245,6 +253,7 @@ class App {
     try { t.dispose(); } catch (err) { console.error(err); }
     this.tool = null; this.loupe = null; this.comparing = false;
     this.view.setImage(this.doc.w, this.doc.h, false);
+    this.render();
     this.ui.showHome();
     this.requestRender();
     this.closing = false;
@@ -260,11 +269,6 @@ class App {
   confirm(...a) { return this.ui.confirm(...a); }
   toast(m, ms) { this.ui.toast(m, ms); }
   hud(html) { this.ui.hud(html); }
-  tipOnce(key, msg) {
-    if (!store.get('tips', true) || store.get('tip.' + key, false)) return;
-    store.set('tip.' + key, true);
-    setTimeout(() => this.ui.toast(msg, 3800), 600);
-  }
   restoreContext() {
     this.glw.reset();
     if (this.tool) { this.tool = null; this.ui.showHome(); }
@@ -278,5 +282,15 @@ class App {
 
 window.addEventListener('DOMContentLoaded', () => {
   try { window.app = new App(); } catch (err) { console.error(err); }
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js').catch(() => {});
+  // offline / installable PWA (GitHub Pages is https; localhost works for testing)
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    navigator.serviceWorker.register('./sw.js').then(reg => {
+      reg.addEventListener('updatefound', () => {
+        const nw = reg.installing; if (!nw) return;
+        nw.addEventListener('statechange', () => {
+          if (nw.state === 'installed' && navigator.serviceWorker.controller && window.app) window.app.toast('Update ready — it applies the next time you open the app', 3500);
+        });
+      });
+    }).catch(() => {});
+  }
 });

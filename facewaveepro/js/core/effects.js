@@ -92,18 +92,6 @@ export class Effects {
     return t;
   }
 
-  /** Lens blur at half resolution (radius in full-res px), returned at half resolution. */
-  bokeh(src, radius) {
-    const half = this.half(src);
-    const t = this.g.target(half.w, half.h);
-    this.g.pass(this.P('bokeh', S.BOKEH), t, { u_tex: half, u_texel: [1 / half.w, 1 / half.h], u_radius: radius / 2, u_boost: 9.0 });
-    half.dispose();
-    // a tiny gaussian removes residual sampling pattern while keeping the disc shape
-    const out = this.blur(t, 0.8);
-    t.dispose();
-    return out;
-  }
-
   brightPass(src, th) {
     const small = this.downscale(src, Math.max(1, Math.round(src.w / 4)), Math.max(1, Math.round(src.h / 4)));
     const bp = this.g.target(small.w, small.h);

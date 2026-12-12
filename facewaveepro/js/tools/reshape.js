@@ -21,7 +21,7 @@ export class ReshapeTool extends Tool {
     super(app);
     this.modes = MODES; this.mode = 'reshape';
     this.size = this.pref('size', 1);          // multiplier of the screen-relative default
-    this.strength = this.pref('strength', 0.8);
+    this.strength = this.pref('strength', 0.2);
     this.undoStack = []; this.redoStack = [];
     this.cursor = null; this.active = false;
   }
@@ -55,7 +55,6 @@ export class ReshapeTool extends Tool {
     this.idxCount = tri; this.idxType = this.g.uint ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
     this.prog = this.g.program('mesh', MESH_VS, MESH_FS);
     this.dirtyRows = [0, rows - 1];
-    this.app.tipOnce('reshape-zoom', 'Zoom in with two fingers to reshape smaller areas');
   }
 
   /** Brush radius in image px: relative to the screen, so zooming gives finer control. */
@@ -200,10 +199,11 @@ export class ReshapeTool extends Tool {
     if (this.idxBuf) gl.deleteBuffer(this.idxBuf);
   }
   buildPanel(P) {
+    P.dial([
+      { id: 'size', label: 'Size', min: 30, max: 250, def: 100, get: () => Math.round(this.size * 100), set: v => { this.size = v / 100; this.setPref('size', this.size); this.app.showBrushPreview(this.radius * this.app.view.s); }, fmt: v => v + '%' },
+      { id: 'strength', label: 'Strength', min: 5, max: 100, def: 20, get: () => Math.round(this.strength * 100), set: v => { this.strength = v / 100; this.setPref('strength', this.strength); }, fmt: v => v + '%' },
+    ], this.dialSel || 'strength', id => { this.dialSel = id; });
+    P.action('Reset all', 'restore', () => this.resetAll());
     P.modes(this.modes, this.mode, m => this.setMode(m));
-    P.slider('Size', 30, 250, Math.round(this.size * 100), v => { this.size = v / 100; this.setPref('size', this.size); this.app.showBrushPreview(this.radius * this.app.view.s); }, { advanced: true, fmt: v => v + '%' });
-    P.slider('Strength', 10, 100, Math.round(this.strength * 100), v => { this.strength = v / 100; this.setPref('strength', this.strength); }, { advanced: true, fmt: v => v + '%' });
-    P.button('Reset all', 'restore', () => this.resetAll(), { advanced: true });
   }
-  static help = { title: 'Reshape', items: [['drag', 'Drag to push features into shape'], ['refine', 'Refine for small, delicate adjustments'], ['hold', 'Hold with Expand or Shrink to enlarge or reduce'], ['restore', 'Restore paints back the original shape'], ['pinch', 'Zoom in to reshape smaller regions']] };
 }

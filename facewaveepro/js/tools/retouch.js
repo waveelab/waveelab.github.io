@@ -1,4 +1,4 @@
-// Facewavee Pro — brush retouch tools: Whiten, Smooth, Details, Tones, Defocus.
+// Facewavee Pro — brush retouch tools: Smooth, Details, Whiten, Tones.
 import { BrushTool } from './base.js';
 import { hexToRgb, rgbToHex } from '../core/util.js';
 
@@ -18,10 +18,8 @@ export class SmoothTool extends BrushTool {
   async setMode(m) {
     if (m === 'smoother' && !this.e2) await this.app.withBusy('Preparing', () => { this.e2 = this.fx.skinSmooth(this.base, true); });
     super.setMode(m);
-    if (m === 'smoother') this.app.tipOnce('smoother', 'Smoother removes stronger blemishes — use it sparingly');
   }
-  buildPanel(P) { P.modes(this.modes, this.mode, m => this.setMode(m)); this.brushControls(P); }
-  static help = { title: 'Smooth', items: [['brush', 'Paint over skin to soften it'], ['smoother', 'Switch to Smoother for stubborn spots'], ['erase', 'Erase where the effect went too far'], ['pinch', 'Two fingers to zoom and move']] };
+  buildPanel(P) { this.brushControls(P); P.modes(this.modes, this.mode, m => this.setMode(m)); }
 }
 
 /* ------------------------------------------------------------------ */
@@ -29,8 +27,7 @@ export class WhitenTool extends BrushTool {
   static id = 'whiten'; static title = 'Whiten'; static defaultSize = 22; static defaultStrength = 0.75;
   constructor(app) { super(app); this.modes = [{ id: 'whiten', label: 'Whiten', icon: 'whiten' }, { id: 'erase', label: 'Erase', icon: 'erase' }]; this.mode = 'whiten'; }
   async prepare() { this.e1 = this.fx.whiten(this.base, 1); }
-  buildPanel(P) { P.modes(this.modes, this.mode, m => this.setMode(m)); this.brushControls(P); }
-  static help = { title: 'Whiten', items: [['brush', 'Paint teeth or the whites of the eyes'], ['zoom', 'Zoom in for precise control'], ['erase', 'Erase spill onto lips or skin']] };
+  buildPanel(P) { this.brushControls(P); P.modes(this.modes, this.mode, m => this.setMode(m)); }
 }
 
 /* ------------------------------------------------------------------ */
@@ -38,8 +35,7 @@ export class DetailsTool extends BrushTool {
   static id = 'details'; static title = 'Details'; static defaultSize = 30; static defaultStrength = 0.7;
   constructor(app) { super(app); this.modes = [{ id: 'details', label: 'Details', icon: 'details' }, { id: 'erase', label: 'Erase', icon: 'erase' }]; this.mode = 'details'; }
   async prepare() { this.e1 = this.fx.details(this.base); }
-  buildPanel(P) { P.modes(this.modes, this.mode, m => this.setMode(m)); this.brushControls(P); }
-  static help = { title: 'Details', items: [['brush', 'Paint eyes, lashes, hair or jewellery to bring out detail'], ['slow', 'Linger for a stronger effect'], ['erase', 'Erase to soften again']] };
+  buildPanel(P) { this.brushControls(P); P.modes(this.modes, this.mode, m => this.setMode(m)); }
 }
 
 /* ------------------------------------------------------------------ */
@@ -129,47 +125,14 @@ export class TonesTool extends BrushTool {
   overlay(o) { if (this.mode === 'picker' && this.cursor) { o.pickerRing(this.cursor.x, this.cursor.y, this.picked); return; } super.overlay(o); }
   get isDirty() { return this.baked || super.isDirty; }
   buildPanel(P) {
-    P.modes(this.modes, this.mode, m => this.setMode(m));
     const list = this.custom ? [{ id: 'custom', name: 'Picked', hex: this.custom }, ...TONE_SWATCHES] : TONE_SWATCHES;
     P.swatches(list, this.swatch.id, s => this.selectSwatch(s));
-    P.button('Fill', 'fill', () => { this.mask.fillChannels([1, 0, 0, 0], this.strength); this.changed = true; this.app.requestRender(); this.app.ui.refreshHistory(); }, { advanced: true });
-    P.button('Clear', 'clear', () => { this.mask.fillChannels([1, 1, 1, 1], 0); this.app.requestRender(); this.app.ui.refreshHistory(); }, { advanced: true });
     this.brushControls(P);
+    P.action('Fill', 'fill', () => { this.mask.fillChannels([1, 0, 0, 0], this.strength); this.changed = true; this.app.requestRender(); this.app.ui.refreshHistory(); });
+    P.action('Clear', 'clear', () => { this.mask.fillChannels([1, 1, 1, 1], 0); this.app.requestRender(); this.app.ui.refreshHistory(); });
+    P.modes(this.modes, this.mode, m => this.setMode(m));
   }
-  static help = { title: 'Tones', items: [['brush', 'Paint colour: blush, lipstick, tan, hair or eye colour'], ['hold', 'Long-press the photo to pick a colour from it'], ['palette', 'Choose Light or Shade to sculpt with light'], ['erase', 'Erase to remove colour']] };
 }
 // small adapter so bake() can recreate the mask with the same settings
 import { BrushMask } from '../core/brush.js';
 function BrushMask_(tool) { return new BrushMask(tool.g, tool.base.w, tool.base.h, { fill: tool.maskFill }); }
-
-/* ------------------------------------------------------------------ */
-export class DefocusTool extends BrushTool {
-  static id = 'defocus'; static title = 'Defocus'; static defaultSize = 60; static defaultStrength = 1;
-  constructor(app) {
-    super(app);
-    this.modes = [{ id: 'defocus', label: 'Defocus', icon: 'defocus' }, { id: 'blur', label: 'Blur', icon: 'blur' }, { id: 'erase', label: 'Erase', icon: 'erase' }];
-    this.mode = 'defocus';
-    this.amount = this.pref('amount', 1);
-  }
-  async prepare() { this.makeBokeh(); }
-  makeBokeh() { if (this.e1) this.e1.dispose(); this.e1 = this.fx.bokeh(this.base, Math.max(6, Math.max(this.base.w, this.base.h) * 0.0135 * this.amount)); }
-  makeBlur() { if (this.e2) this.e2.dispose(); this.e2 = this.fx.blur(this.base, Math.max(3, Math.max(this.base.w, this.base.h) * 0.007 * this.amount)); }
-  flow() { return 0.12; }
-  modeInfo() {
-    if (this.mode === 'erase') return { chan: [1, 1, 1, 1], erase: true };
-    return { chan: this.mode === 'blur' ? [0, 1, 0, 0] : [1, 0, 0, 0], erase: false };
-  }
-  async setMode(m) {
-    if (m === 'blur' && !this.e2) await this.app.withBusy('Preparing', () => this.makeBlur());
-    super.setMode(m);
-  }
-  buildPanel(P) {
-    P.modes(this.modes, this.mode, m => this.setMode(m));
-    this.brushControls(P);
-    P.slider('Blur amount', 40, 200, Math.round(this.amount * 100), v => {
-      this.amount = v / 100; this.setPref('amount', this.amount);
-      clearTimeout(this._t); this._t = setTimeout(() => this.app.withBusy('Updating', () => { this.makeBokeh(); if (this.e2) this.makeBlur(); this.app.requestRender(); }), 250);
-    }, { advanced: true, fmt: v => v + '%' });
-  }
-  static help = { title: 'Defocus', items: [['brush', 'Paint the background to throw it out of focus'], ['blur', 'Blur is softer; Defocus keeps round lens highlights'], ['erase', 'Erase to bring areas back into focus']] };
-}

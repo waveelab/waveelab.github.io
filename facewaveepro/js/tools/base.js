@@ -153,11 +153,15 @@ export class BrushTool extends Tool {
     this.e1 = this.e2 = null;
   }
 
-  /** Standard size / strength / mask-view controls. */
+  /** Size / strength on the single slider, plus a mask-view toggle. */
+  brushTargets(opts = {}) {
+    const t = [{ id: 'size', label: 'Size', min: 6, max: 120, def: this.constructor.defaultSize || 34, get: () => Math.round(this.size), set: v => { this.size = v; this.setPref('size', v); this.app.showBrushPreview(v); } }];
+    if (opts.strength !== false) t.push({ id: 'strength', label: 'Strength', min: 5, max: 100, def: Math.round((this.constructor.defaultStrength ?? 0.8) * 100), get: () => Math.round(this.strength * 100), set: v => { this.strength = v / 100; this.setPref('strength', this.strength); }, fmt: v => v + '%' });
+    return t;
+  }
   brushControls(P, opts = {}) {
-    P.slider('Size', 6, 120, this.size, v => { this.size = v; this.setPref('size', v); this.app.showBrushPreview(this.size); }, { advanced: true, fmt: v => Math.round(v) });
-    if (opts.strength !== false) P.slider('Strength', 5, 100, Math.round(this.strength * 100), v => { this.strength = v / 100; this.setPref('strength', this.strength); }, { advanced: true, fmt: v => v + '%' });
-    P.toggle('Show painted area', this.showMask, v => { this.showMask = v; this.app.requestRender(); }, { advanced: true });
+    P.dial(this.brushTargets(opts), this.dialSel || 'size', id => { this.dialSel = id; });
+    P.action('Mask', 'eye', () => { this.showMask = !this.showMask; this.app.requestRender(); this.app.ui.refreshTool(); }, { on: this.showMask });
   }
 }
 

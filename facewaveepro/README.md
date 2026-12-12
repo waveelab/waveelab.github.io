@@ -12,23 +12,32 @@ All processing happens in the browser with WebGL. Photos are never uploaded.
 > The app uses ES modules, so it must be served over http(s). Opening `index.html` directly with `file://` will not work.
 > To test locally, run `python3 -m http.server` in this folder and open `http://localhost:8000`.
 
-## Tools
-| Tool | Modes / options |
+## Tools (bottom toolbar order)
+| Tool | What you get |
 |---|---|
-| Whiten | Whiten · Erase · size · strength |
-| Smooth | Smooth · Smoother · Erase (edge-preserving bilateral smoothing that keeps fine skin texture) |
-| Details | Details · Erase (two-band sharpening on luminance only) |
-| Reshape | Reshape · Refine · Expand · Shrink · Restore (mesh liquify: the photo is resampled only once, so repeated pushes don't blur it) |
-| Patch | Tap to place target and source circles · drag · pinch to resize · twist to rotate · tap to mirror · automatic clean-skin source · colour-matched healing |
-| Tones | 24-colour palette · Light / Shade · Picker (or long-press) · Fill / Clear · Erase |
-| Red Eye | Red Eye · White Eye (pets) · tap to fix |
-| Defocus | Defocus (lens disc blur with bokeh highlights) · Blur · Erase · blur amount |
-| Filters | 34 lenses (curves + toning) × 13 lighting effects × 13 textures · swipe to set strength · rotate / flip · Brush / Erase for local filtering |
-| Frames | 18 Classic + 12 Artistic frames · 12 colours · paper texture · shuffle |
-| Crop | Free / Original / 1:1 / 4:3 / 3:2 / 16:10 / 16:9 / 2.35:1 (tap again for portrait) · rotate · flip · straighten |
-| Compare | Before/after collage: Side by Side, Top & Bottom, Split, Diagonal, Inset, Cards · labels · white or black |
+| Reshape | Reshape · Refine · Expand · Shrink · Restore — default size 100 %, strength 20 % |
+| Smooth | Smooth · Smoother · Erase |
+| Details | Details · Erase |
+| Patch | Tap a blemish to patch it · drag the circles · pinch/twist to resize/rotate · tap the patch to mirror · default edge softness 80 % |
+| Whiten | Whiten · Erase |
+| Tones | 24 colours, Light / Shade · Picker (or long-press) · Fill / Clear · Erase |
+| Red Eye | Red Eye · White Eye |
+| Filters | **Lens** (34) · **Light** (13) · **Texture** (13) · **Retro** presets (17) · **Gel · NTSC · CRT · LED · Bloom · Noise · Angle · Adjust** (all parameters from the retro editor, same 0–100 scale and defaults) · Brush / Erase for local filtering |
+| Frames | 18 Classic + 12 Artistic · 12 colours · paper texture |
+| Crop | Free / Original / 1:1 / 4:3 / 3:2 / 16:10 / 16:9 / 2.35:1 · rotate · flip · straighten |
 
-General features: brushes build up the longer you hold them still, a magnifier loupe while painting, two-finger zoom and pan, double-tap quick zoom, hold-to-compare, undo/redo inside every tool and across the whole history, export quality setting (JPEG 100 / 95 / 75), choice between recommended and maximum working size for large photos, first-run help cards, and offline support (PWA).
+Hold the compare button at the top to see the original photo.
+
+## Using it on a phone
+* One finger paints or adjusts with the current tool; two fingers zoom and move the photo; double-tap zooms in or back to fit.
+* Each tool keeps its controls in one place: options at the top, a single slider (tap the labels to choose Size / Strength / etc.; tap the number to reset), small action buttons, and the modes between ✕ and ✓.
+* In Filters, pick a category, then **swipe sideways on the photo** to change the selected amount or parameter.
+* No intro screens. Menu → Gestures shows a short gesture guide if you need it.
+
+## Install as an app (PWA)
+iPhone: open the site in Safari → Share → **Add to Home Screen**. It then opens full-screen and works offline.
+Android / Chrome: Menu → **Install app** (or Facewavee menu → Install App).
+After an update, the new version loads the next time the app is opened.
 
 ## Saving to the iPhone photo library
 Tap Share → **Save to Photos** → choose **Save Image** in the system share sheet.

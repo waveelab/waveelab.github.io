@@ -143,24 +143,6 @@ void main(){
   gl_FragColor = vec4(clamp(r, 0.0, 1.0), 1.0);
 }`;
 
-/** Lens-style disc blur: uniform disc kernel + highlight weighting gives round bokeh. */
-export const BOKEH = HEADER + `
-uniform sampler2D u_tex; uniform vec2 u_texel; uniform float u_radius; uniform float u_boost;
-const int N = 112;
-void main(){
-  vec3 acc = vec3(0.0); float ws = 0.0;
-  for (int i = 0; i < N; i++) {
-    float fi = float(i);
-    float r = sqrt((fi + 0.5) / float(N)) * u_radius;
-    float a = fi * 2.39996323;
-    vec3 s = texture2D(u_tex, v_uv + vec2(cos(a), sin(a)) * r * u_texel).rgb;
-    float l = luma(s);
-    float w = 1.0 + u_boost * l * l * l * l * l;
-    acc += s * w; ws += w;
-  }
-  gl_FragColor = vec4(acc / ws, 1.0);
-}`;
-
 /** Red-eye / white-eye fix inside one soft circle. */
 export const EYEFIX = HEADER + `
 uniform sampler2D u_tex; uniform vec2 u_img; uniform vec3 u_c; uniform float u_mode;
@@ -316,7 +298,7 @@ void main(){
 /* ------------------------------------------------------------------ */
 /* Filters: lens (curves + toning) x lighting x texture                 */
 /* ------------------------------------------------------------------ */
-export const FILTER_COMPOSE = wrapCompose(BRUSH_COMMON + `
+export const LOOK_FS = HEADER + `
 uniform sampler2D u_base; uniform sampler2D u_curve; uniform sampler2D u_tone;
 uniform sampler2D u_light; uniform sampler2D u_tex; uniform sampler2D u_grain; uniform sampler2D u_glow;
 uniform vec4 u_lens;  // amount, toneMix, toneMode(0 none,1 map,2 split), saturation
@@ -353,12 +335,14 @@ vec3 blendMode(vec3 b, vec3 s, float mode){
   if (mode < 3.5) return overlayB(b, s);
   return softLight(b, s);
 }
-vec4 compose(vec2 uv){
+void main(){
+  vec2 uv = v_uv;
   vec3 b = texture2D(u_base, uv).rgb;
   vec3 c = mix(b, lens(b), u_lens.x);
   if (u_lt.y > 0.5) {
-    vec3 L = u_lt.y > 3.5 && u_lt.y < 4.5 ? texture2D(u_glow, uv).rgb : texture2D(u_light, rotUV(uv, u_lt.z, u_lt.w)).rgb;
-    vec3 r = (u_lt.y > 3.5 && u_lt.y < 4.5) ? screenB(c, L) : blendMode(c, L, u_lt.y > 4.5 ? 4.0 : u_lt.y);
+    bool glow = u_lt.y > 3.5 && u_lt.y < 4.5;
+    vec3 L = glow ? texture2D(u_glow, uv).rgb : texture2D(u_light, rotUV(uv, u_lt.z, u_lt.w)).rgb;
+    vec3 r = glow ? screenB(c, L) : blendMode(c, L, u_lt.y > 4.5 ? 4.0 : u_lt.y);
     c = mix(c, r, u_lt.x);
   }
   if (u_tx.y > 0.5) {
@@ -375,9 +359,8 @@ vec4 compose(vec2 uv){
     }
     c = mix(c, r, u_tx.x);
   }
-  vec4 m = effMask(uv);
-  return vec4(tintMask(mix(b, c, m.r), m), 1.0);
-}`);
+  gl_FragColor = vec4(c, 1.0);
+}`;
 
 /** Bright-pass for the Glow lighting effect. */
 export const BRIGHTPASS = HEADER + `
