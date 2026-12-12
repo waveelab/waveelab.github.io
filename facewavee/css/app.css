@@ -21,7 +21,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 button:disabled { opacity: .3; cursor: default; }
 .ic { width: 24px; height: 24px; display: block; flex: none; pointer-events: none; }
 
-#app { position: fixed; inset: 0; display: flex; flex-direction: column; padding-left: var(--safe-l); padding-right: var(--safe-r); }
+#app { position: fixed; left: 0; right: 0; top: 0; height: var(--app-h, 100%); display: flex; flex-direction: column; padding-left: var(--safe-l); padding-right: var(--safe-r); }
 
 /* ---------- top bar ---------- */
 #topbar { flex: none; display: flex; align-items: center; gap: 2px; padding: calc(var(--safe-t) + 4px) 6px 4px; height: calc(52px + var(--safe-t)); background: var(--bg); position: relative; z-index: 3; }
@@ -55,7 +55,7 @@ button:disabled { opacity: .3; cursor: default; }
 #toast.on { opacity: 1; transform: translate(-50%, 0); }
 
 /* ---------- dock ---------- */
-#dock { position: absolute; left: var(--safe-l); right: var(--safe-r); bottom: 0; background: var(--bg); padding-bottom: var(--safe-b); z-index: 3; border-top: 1px solid var(--s2); transform: translateZ(0); }
+#dock { position: absolute; left: var(--safe-l); right: var(--safe-r); bottom: 0; background: var(--bg); padding-bottom: max(calc(var(--safe-b) - 18px), 6px); z-index: 3; border-top: 1px solid var(--s2); transform: translateZ(0); }
 .hscroll { display: flex; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; touch-action: pan-x; }
 .hscroll::-webkit-scrollbar, #toolbar::-webkit-scrollbar, #modes::-webkit-scrollbar, #actions::-webkit-scrollbar { display: none; }
 
@@ -223,3 +223,6 @@ input[type=range]::-moz-range-thumb { width: 26px; height: 26px; border-radius: 
 input[type=range]::-webkit-slider-thumb { transition: transform .12s; }
 input[type=range]:active::-webkit-slider-thumb { transform: scale(1.15); }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* start screen: the big logo carries the name, so hide the small brand in the top bar */
+body:not(.loaded) #brand { visibility: hidden; }

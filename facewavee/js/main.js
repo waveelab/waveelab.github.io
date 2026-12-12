@@ -22,6 +22,9 @@ const LOUPE_R = 62;
 
 class App {
   constructor() {
+    const fitApp = () => document.documentElement.style.setProperty('--app-h', window.innerHeight + 'px');
+    fitApp(); window.addEventListener('resize', fitApp); window.addEventListener('orientationchange', () => setTimeout(fitApp, 300));
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', fitApp);
     // new defaults (e.g. Reshape strength 20%, Patch softness 80%) replace values saved by older versions
     const ver = store.get('ver', 0);
     if (ver === 3) store.del('tool.smooth.strength');   // Smooth default is now 30 %
