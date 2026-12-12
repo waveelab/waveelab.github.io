@@ -1,4 +1,4 @@
-/* Facewavee Pro — monochrome, mobile-first UI */
+/* Facewavee — monochrome, mobile-first UI */
 :root {
   --bg: #000; --s1: #0b0b0b; --s2: #151515; --s3: #1f1f1f; --s4: #2a2a2a;
   --fg: #fff; --fg2: #a3a3a3; --fg3: #6b6b6b;
@@ -207,7 +207,7 @@ input[type=range]::-moz-range-thumb { width: 26px; height: 26px; border-radius: 
 #toolbar:not([hidden]) { animation: dockIn .26s cubic-bezier(.22,1,.36,1); }
 #toolui:not([hidden]) { animation: dockIn .3s cubic-bezier(.22,1,.36,1); }
 @keyframes dockIn { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
-#strip > *, #dial > *, #actions { animation: fadeIn .2s ease-out both; }
+#toolui.enter #strip > *, #toolui.enter #dial > *, #toolui.enter #actions { animation: fadeIn .2s ease-out both; }
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 .tool, .mode, .cat, .chip, .act, .item, .swatch, .ab, .tb, .dseg button, .dopts button, .btn, .mi {
   transition: transform .16s cubic-bezier(.22,1,.36,1), background-color .16s, color .16s, box-shadow .16s, opacity .16s;
@@ -226,3 +226,6 @@ input[type=range]:active::-webkit-slider-thumb { transform: scale(1.15); }
 
 /* start screen: the big logo carries the name, so hide the small brand in the top bar */
 body:not(.loaded) #brand { visibility: hidden; }
+/* start screen button: outline + white text */
+.btn.outline { background: transparent; color: #fff; box-shadow: inset 0 0 0 1.5px #fff; }
+.btn.outline:active { background: #ffffff1f; }

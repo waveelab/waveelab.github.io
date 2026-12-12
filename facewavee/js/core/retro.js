@@ -1,4 +1,4 @@
-// Facewavee Pro — Retro display / analog effects (ported from the user's "retro editor").
+// Facewavee — Retro display / analog effects (ported from the user's "retro editor").
 // Parameters keep the editor's 0–100 scale and defaults; the shader logic follows the original,
 // running as an off-screen pass at full image resolution so exports match the preview.
 

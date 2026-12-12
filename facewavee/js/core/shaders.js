@@ -1,4 +1,4 @@
-// Facewavee Pro — GLSL ES 1.00 shader library (original implementation)
+// Facewavee — GLSL ES 1.00 shader library (original implementation)
 
 export const HEADER = `
 precision highp float;

@@ -1,4 +1,4 @@
-// Facewavee Pro — original monochrome line icons (24x24, stroke = currentColor).
+// Facewavee — original monochrome line icons (24x24, stroke = currentColor).
 const P = {
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',

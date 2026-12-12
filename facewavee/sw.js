@@ -1,6 +1,6 @@
-// Facewavee Pro — service worker: installable, offline-capable PWA.
+// Facewavee — service worker: installable, offline-capable PWA.
 // Paths are relative so it works under a GitHub Pages sub-path (/user.github.io/repo/).
-const VERSION = 'fwp-2.3.1';
+const VERSION = 'fwp-2.4.2';
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',

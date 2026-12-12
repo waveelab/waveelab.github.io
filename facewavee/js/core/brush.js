@@ -1,4 +1,4 @@
-// Facewavee Pro — GPU brush mask.
+// Facewavee — GPU brush mask.
 //
 // Painting model:
 //   * each stroke accumulates soft dabs into a temporary `stroke` buffer (source-over, so effect

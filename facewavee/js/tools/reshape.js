@@ -1,4 +1,4 @@
-// Facewavee Pro — Reshape: liquify on a displaced triangle mesh.
+// Facewavee — Reshape: liquify on a displaced triangle mesh.
 //
 // The mesh stores, for every vertex, the position in the ORIGINAL image it samples from.
 // Strokes edit that sampling map (never the pixels), so the photo is resampled exactly once —

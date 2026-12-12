@@ -1,4 +1,4 @@
-// Facewavee Pro — GPU effect generators. Every function returns a NEW target owned by the caller.
+// Facewavee — GPU effect generators. Every function returns a NEW target owned by the caller.
 import * as S from './shaders.js';
 
 export class Effects {

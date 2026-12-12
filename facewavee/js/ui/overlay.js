@@ -1,4 +1,4 @@
-// Facewavee Pro — 2D overlay canvas: brush rings, loupe frame, patch circles, crop grid.
+// Facewavee — 2D overlay canvas: brush rings, loupe frame, patch circles, crop grid.
 export class Overlay {
   constructor(canvas, view) { this.c = canvas; this.g = canvas.getContext('2d'); this.view = view; this.dpr = 1; }
   resize(w, h, dpr) { this.dpr = dpr; this.c.width = Math.round(w * dpr); this.c.height = Math.round(h * dpr); }

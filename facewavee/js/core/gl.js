@@ -1,4 +1,4 @@
-// Facewavee Pro — thin WebGL wrapper (works on WebGL2 and WebGL1, GLSL ES 1.00 everywhere)
+// Facewavee — thin WebGL wrapper (works on WebGL2 and WebGL1, GLSL ES 1.00 everywhere)
 //
 // Orientation convention used across the whole engine:
 //   * every texture stores image row 0 (top of the photo) in memory row 0;

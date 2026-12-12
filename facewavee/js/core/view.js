@@ -1,4 +1,4 @@
-// Facewavee Pro — view transform (zoom / pan) and multi-touch gesture recognition.
+// Facewavee — view transform (zoom / pan) and multi-touch gesture recognition.
 import { clamp, animate, dist } from './util.js';
 
 export class View {
@@ -12,10 +12,12 @@ export class View {
   get vh() { return Math.max(40, this.h - this.inset); }
   /** The panel changed height: glide the photo into the new free area (canvas is not resized). */
   setInset(b) {
-    if (Math.abs(b - this.inset) < 0.5) return;
-    const dy = (this.inset - b) / 2; this.inset = b; this.computeFit();
+    // the photo area reserves room for the tallest tool panel, so opening / switching tools never moves it
+    const eff = Math.max(b, Math.min(this.reserve || 0, this.h * 0.45));
+    if (Math.abs(eff - this.inset) < 0.5) return;
+    const dy = (this.inset - eff) / 2; const first = this.inset === 0; this.inset = eff; this.computeFit();
     if (!this.iw) return;
-    if (this.fitted) { const s = this.fit; this.animateTo(s, (this.w - this.iw * s) / 2, (this.vh - this.ih * s) / 2, 260, true); }
+    if (this.fitted) { const s = this.fit, x = (this.w - this.iw * s) / 2, y = (this.vh - this.ih * s) / 2; if (first) { this.s = s; this.x = x; this.y = y; this.changed(); } else this.animateTo(s, x, y, 260, true); }
     else this.animateTo(this.s, this.x, this.y + dy, 260);
   }
   /** Stage resized (e.g. the tool panel opened). A fitted photo glides to the new fit instead of jumping. */

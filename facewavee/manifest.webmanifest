@@ -1,6 +1,6 @@
 {
   "id": "./",
-  "name": "Facewavee Pro",
+  "name": "Facewavee",
   "short_name": "Facewavee",
   "description": "On-device portrait retouching with retro filters.",
   "start_url": "./index.html",

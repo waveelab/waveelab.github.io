@@ -1,4 +1,4 @@
-// Facewavee Pro — Frames and Crop.
+// Facewavee — Frames and Crop.
 import { Tool } from './base.js';
 import { OVERLAY_COMPOSE } from '../core/shaders.js';
 import { CLASSIC, ARTISTIC, FRAME_COLORS, renderFrame } from '../core/frames.js';

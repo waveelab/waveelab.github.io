@@ -1,4 +1,4 @@
-// Facewavee Pro — the photo being edited: GPU texture + CPU history snapshots.
+// Facewavee — the photo being edited: GPU texture + CPU history snapshots.
 import { Emitter, pixelsToCanvas } from './util.js';
 import { COPY } from './shaders.js';
 

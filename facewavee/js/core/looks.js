@@ -1,4 +1,4 @@
-// Facewavee Pro — Filters data: lenses (curves + toning), lighting and texture layers.
+// Facewavee — Filters data: lenses (curves + toning), lighting and texture layers.
 // All curves, colour ramps and textures here are original and generated procedurally.
 import { monotoneCurve, hexToRgb, makeNoise2D, fbm, mulberry32, makeCanvas, clamp, lerp } from './util.js';
 

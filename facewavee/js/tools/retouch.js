@@ -1,4 +1,4 @@
-// Facewavee Pro — brush retouch tools: Smooth, Details, Whiten, Tones.
+// Facewavee — brush retouch tools: Smooth, Details, Whiten, Tones.
 import { BrushTool } from './base.js';
 import { hexToRgb, rgbToHex } from '../core/util.js';
 

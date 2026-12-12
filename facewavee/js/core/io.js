@@ -1,4 +1,4 @@
-// Facewavee Pro — opening photos (gallery / camera) and exporting JPEGs.
+// Facewavee — opening photos (gallery / camera) and exporting JPEGs.
 import { store, makeCanvas, isIOS, pixelsToCanvas } from './util.js';
 
 export class IO {

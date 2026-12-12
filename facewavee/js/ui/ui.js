@@ -1,4 +1,4 @@
-// Facewavee Pro — DOM user interface (mobile-first): toolbar, tool panel, sheets, dialogs.
+// Facewavee — DOM user interface (mobile-first): toolbar, tool panel, sheets, dialogs.
 //
 // Tool panel layout (fixed while a tool is open, so the photo never jumps):
 //   #strip    tool content: categories, thumbnails, swatches, parameter chips, hints
@@ -21,6 +21,7 @@ export class UI {
       toast: $('#toast'), hud: $('#hud'), busy: $('#busy'), busyTxt: $('#busyTxt'), welcome: $('#welcome'), layer: $('#layer'),
     };
     this.thumbCache = new Map();
+    this.thumbJobs = new Map();
     this.scrolls = new Map();
     this.dialSpec = null;
     this.installEvt = null;
@@ -73,14 +74,14 @@ export class UI {
     e.toolui.hidden = true; e.toolbar.hidden = false;
     e.brand.hidden = false; e.title.hidden = true;
     e.share.hidden = false; e.menu.hidden = false;
-    this.dialSpec = null;
+    this.dialSpec = null; this.dialSig = null;
     this.refreshHistory();
   }
   showTool(tool) {
     const e = this.el;
     document.body.classList.add('in-tool');
     e.title.textContent = tool.title;
-    this.thumbCache.clear(); this.scrolls.clear();
+    this.thumbCache.clear(); this.scrolls.clear(); this.thumbJobs.clear(); this._thumbsStarted = false;
     this.refreshTool(true);
     e.toolbar.hidden = true; e.toolui.hidden = false;
     e.brand.hidden = true; e.title.hidden = false;
@@ -100,18 +101,29 @@ export class UI {
     e.cmp.disabled = !a.doc.loaded; e.share.disabled = !a.doc.loaded;
   }
 
-  /** Rebuild the tool's controls, keeping horizontal scroll positions and thumbnails. */
+  /**
+   * Update the tool's controls. The panel is built off-screen and then patched into the live DOM,
+   * so choosing a filter / colour / frame only flips the changed classes — no rebuild, no flicker,
+   * thumbnails and scroll positions stay exactly where they are.
+   */
   refreshTool(first) {
     const t = this.app.tool; if (!t) return;
     const e = this.el;
-    if (!first) e.strip.querySelectorAll('[data-sk]').forEach(r => this.scrolls.set(r.dataset.sk, r.scrollLeft));
-    e.strip.innerHTML = ''; e.dial.innerHTML = ''; e.actions.innerHTML = ''; e.modes.innerHTML = '';
-    this.dialSpec = null;
-    t.buildPanel(this.panelBuilder());
+    const f = { strip: h('div'), actions: h('div'), modes: h('div') };
+    this.pendingDial = null;
+    t.buildPanel(this.panelBuilder(f));
+    if (first) {
+      e.strip.replaceChildren(...f.strip.childNodes); e.actions.replaceChildren(...f.actions.childNodes); e.modes.replaceChildren(...f.modes.childNodes);
+      this.dialSig = null;
+      e.toolui.classList.add('enter'); clearTimeout(this._enterT); this._enterT = setTimeout(() => e.toolui.classList.remove('enter'), 400);
+    } else { morph(e.strip, f.strip); morph(e.actions, f.actions); morph(e.modes, f.modes); }
+    e.modes.classList.toggle('many', e.modes.childElementCount > 3);
+    this.dialSpec = this.pendingDial;
+    this.renderDial();
     e.strip.hidden = !e.strip.childElementCount;
-    e.dial.hidden = !this.dialSpec && !e.dial.childElementCount;
     e.actions.hidden = !e.actions.childElementCount;
-    e.strip.querySelectorAll('[data-sk]').forEach(r => { if (this.scrolls.has(r.dataset.sk)) r.scrollLeft = this.scrolls.get(r.dataset.sk); });
+    e.strip.querySelectorAll('[data-sk]').forEach(r => this.centerOn(r));
+    this.flushThumbs();
     // keep the panel height steady inside a tool (no photo jump when switching tabs)
     const H = e.toolui.getBoundingClientRect().height;
     if (first) this.panelMin = 0;
@@ -119,62 +131,55 @@ export class UI {
     e.toolui.style.minHeight = this.panelMin ? this.panelMin + 'px' : '';
   }
 
-  panelBuilder() {
-    const e = this.el, ui = this;
+  panelBuilder(f) {
+    const ui = this;
     let rowN = 0;
-    const scrollRow = (cls) => { const r = h('div', { class: cls + ' hscroll', 'data-sk': cls + (rowN++) }); return r; };
+    const scrollRow = (cls) => h('div', { class: cls + ' hscroll', 'data-sk': cls + (rowN++), 'data-k': cls + (rowN) });
     return {
       tabs(list, cur, cb) {
         const row = scrollRow('cats');
         list.forEach(t => {
           if (t.sep) row.append(h('i', { class: 'sep' }));
-          row.append(h('button', { class: 'cat' + (t.id === cur ? ' on' : '') + (t.mark ? ' mark' : ''), onclick: () => cb(t.id) }, t.label));
+          row.append(h('button', { class: 'cat' + (t.id === cur ? ' on' : '') + (t.mark ? ' mark' : ''), 'data-k': 'c' + t.id, onclick: () => cb(t.id) }, t.label));
         });
-        e.strip.append(row);
-        ui.centerOn(row);
+        f.strip.append(row);
       },
       items(list, cur, cb, o = {}) {
-        const row = scrollRow('items');
-        const queue = [];
+        const row = scrollRow('items'); row.dataset.k = 'items:' + (o.cacheKey || '');
         list.forEach(it => {
           const key = (o.cacheKey || '') + ':' + it.id;
-          const img = h('div', { class: 'th' });
-          const b = h('button', { class: 'item' + (it.id === cur ? ' on' : ''), onclick: () => cb(it.id) }, img, h('span', {}, it.name));
+          const img = h('div', { class: 'th', 'data-key': key });
+          const b = h('button', { class: 'item' + (it.id === cur ? ' on' : ''), 'data-k': key, onclick: () => cb(it.id) }, img, h('span', {}, it.name));
           if (ui.thumbCache.has(key)) img.style.backgroundImage = `url(${ui.thumbCache.get(key)})`;
-          else if (it.thumb) queue.push([key, img, it.thumb]);
+          else if (it.thumb) ui.thumbJobs.set(key, it.thumb);
           row.append(b);
         });
-        e.strip.append(row);
-        ui.renderThumbs(queue);
-        ui.centerOn(row);
+        f.strip.append(row);
       },
       swatches(list, cur, cb) {
         const row = scrollRow('swatches');
-        list.forEach(s => row.append(h('button', { class: 'swatch' + (s.id === cur ? ' on' : ''), title: s.name, 'aria-label': s.name, style: { background: s.hex }, onclick: () => cb(s) })));
-        e.strip.append(row);
-        ui.centerOn(row);
+        list.forEach(s => row.append(h('button', { class: 'swatch' + (s.id === cur ? ' on' : ''), 'data-k': 's' + s.id, title: s.name, 'aria-label': s.name, style: { background: s.hex }, onclick: () => cb(s) })));
+        f.strip.append(row);
       },
       chips(list, cur, cb, o = {}) {
-        const row = scrollRow(o.params ? 'chips params' : 'chips');
-        list.forEach(c => row.append(h('button', { class: 'chip' + (c.id === cur ? ' on' : '') + (c.mark ? ' mark' : ''), 'data-id': c.id, onclick: () => cb(c.id) }, c.label)));
-        e.strip.append(row);
-        ui.centerOn(row);
+        const row = scrollRow(o.params ? 'chips params' : 'chips'); row.dataset.k += ':' + list.map(c => c.id).join('|');
+        list.forEach(c => row.append(h('button', { class: 'chip' + (c.id === cur ? ' on' : '') + (c.mark ? ' mark' : ''), 'data-id': c.id, 'data-k': 'p' + c.id, onclick: () => cb(c.id) }, c.label)));
+        f.strip.append(row);
       },
-      note(text) { e.strip.append(h('p', { class: 'note' }, text)); },
-      dial(targets, sel, onSel) { ui.dialSpec = { targets, sel: targets.find(t => t.id === sel) ? sel : targets[0].id, onSel }; ui.renderDial(); },
+      note(text) { f.strip.append(h('p', { class: 'note' }, text)); },
+      dial(targets, sel, onSel) { ui.pendingDial = { targets, sel: targets.find(t => t.id === sel) ? sel : targets[0].id, onSel }; },
       action(label, ic, cb, o = {}) {
-        e.actions.append(h('button', { class: 'act' + (o.on ? ' on' : ''), 'aria-pressed': o.on ? 'true' : null, onclick: cb, html: icon(ic) + `<span>${label}</span>` }));
+        f.actions.append(h('button', { class: 'act' + (o.on ? ' on' : ''), 'data-k': 'a' + label, 'aria-pressed': o.on ? 'true' : null, onclick: cb, html: icon(ic) + `<span>${label}</span>` }));
       },
       modes(list, cur, cb) {
-        list.forEach(m => e.modes.append(h('button', { class: 'mode' + (m.id === cur ? ' on' : ''), 'aria-pressed': m.id === cur ? 'true' : 'false', onclick: () => { if (m.id !== cur) cb(m.id); }, html: icon(m.icon) + `<span>${m.label}</span>` })));
-        e.modes.classList.toggle('many', list.length > 3);
+        list.forEach(m => f.modes.append(h('button', { class: 'mode' + (m.id === cur ? ' on' : ''), 'data-k': 'm' + m.id, 'aria-pressed': m.id === cur ? 'true' : 'false', onclick: () => { if (m.id !== cur) cb(m.id); }, html: icon(m.icon) + `<span>${m.label}</span>` })));
       },
     };
   }
 
   /** Scroll a horizontal row so the selected element is visible (first build only). */
   centerOn(row) {
-    if (this.scrolls.has(row.dataset.sk)) return;
+    if (row._centered) return; row._centered = true;
     requestAnimationFrame(() => {
       const on = row.querySelector('.on'); if (!on) return;
       const l = on.offsetLeft - row.offsetLeft, w = on.offsetWidth;
@@ -182,55 +187,70 @@ export class UI {
     });
   }
   /** Thumbnails render in idle slices so the panel appears instantly. */
-  renderThumbs(queue) {
-    if (!queue.length) return;
+  flushThumbs() {
+    if (!this.thumbJobs.size || this._thumbRun) return;
+    this._thumbRun = true;
     const tool = this.app.tool;
     const step = () => {
-      if (this.app.tool !== tool || !queue.length) return;
+      if (this.app.tool !== tool) { this.thumbJobs.clear(); this._thumbRun = false; return; }
       if (this.app.gestures.busy || this.app.view._anim) { setTimeout(step, 120); return; }   // never compete with motion
       const t0 = performance.now();
-      while (queue.length && performance.now() - t0 < 8) {
-        const [key, img, fn] = queue.shift();
-        if (!img.isConnected) continue;
-        try { const c = fn(); const url = c.toDataURL('image/jpeg', 0.8); this.thumbCache.set(key, url); img.style.backgroundImage = `url(${url})`; } catch (err) { console.warn(err); }
+      for (const [key, fn] of this.thumbJobs) {
+        if (performance.now() - t0 > 8) break;
+        this.thumbJobs.delete(key);
+        const el = this.el.strip.querySelector(`.th[data-key="${CSS.escape(key)}"]`);
+        if (!el || this.thumbCache.has(key)) continue;
+        try { const url = fn().toDataURL('image/jpeg', 0.8); this.thumbCache.set(key, url); el.style.backgroundImage = `url(${url})`; } catch (err) { console.warn(err); }
       }
-      if (queue.length) setTimeout(step, 16);
+      if (this.thumbJobs.size) setTimeout(step, 16); else this._thumbRun = false;
     };
-    setTimeout(step, 320);   // after the panel slide-in finishes
+    setTimeout(step, this._thumbsStarted ? 16 : 320);   // first batch waits for the panel slide-in
+    this._thumbsStarted = true;
   }
 
   /* ---------- the single slider ---------- */
   renderDial() {
-    const d = this.el.dial, spec = this.dialSpec; d.innerHTML = '';
-    if (!spec) { d.hidden = true; return; }
+    const d = this.el.dial, spec = this.dialSpec;
+    if (!spec) { d.hidden = true; d.innerHTML = ''; this.dialSig = null; this.dialTarget = null; return; }
     d.hidden = false;
     const t = spec.targets.find(x => x.id === spec.sel);
+    const sig = spec.targets.map(x => x.id + ':' + x.label).join(',') + '|' + spec.sel + '|' + (t.options ? t.options.map(o => o.v).join(',') : t.min + '-' + t.max);
+    this.dialTarget = t;
+    if (sig === this.dialSig && d.childElementCount) {        // same control: keep the DOM, update value only
+      if (t.options) d.querySelectorAll('.dopts button').forEach(b => b.classList.toggle('on', +b.dataset.v === t.get()));
+      else { this.dialInput.disabled = !!t.disabled; this.syncDial(); }
+      return;
+    }
+    this.dialSig = sig;
+    const parts = [];
     if (spec.targets.length > 1) {
       const seg = h('div', { class: 'dseg' });
       spec.targets.forEach(x => seg.append(h('button', { class: x.id === spec.sel ? 'on' : '', onclick: () => { spec.sel = x.id; if (spec.onSel) spec.onSel(x.id); this.renderDial(); } }, x.label)));
-      d.append(seg);
-    } else d.append(h('span', { class: 'dlabel' }, t.label));
+      parts.push(seg);
+    } else parts.push(h('span', { class: 'dlabel' }, t.label));
     if (t.options) {
       const row = h('div', { class: 'dopts' });
-      t.options.forEach(o => row.append(h('button', { class: t.get() === o.v ? 'on' : '', onclick: () => { t.set(o.v); this.renderDial(); } }, o.n)));
-      d.append(row);
+      t.options.forEach(o => row.append(h('button', { class: t.get() === o.v ? 'on' : '', 'data-v': o.v, onclick: () => { const tt = this.dialTarget; tt.set(o.v); row.querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.v === o.v)); } }, o.n)));
+      parts.push(row);
+      d.replaceChildren(...parts);
       return;
     }
-    const fmt = v => (t.fmt ? t.fmt(v) : String(v));
+    const fmt = v => { const tt = this.dialTarget; return tt.fmt ? tt.fmt(v) : String(v); };
     const out = h('button', { class: 'dval', title: 'Reset' }, fmt(t.get()));
     const input = h('input', { type: 'range', min: t.min, max: t.max, step: t.step || 1, value: t.get(), disabled: !!t.disabled });
     if (t.center) input.classList.add('center');
     let live = false;
-    input.addEventListener('input', () => { if (!live) { live = true; if (t.start) t.start(); } const v = +input.value; out.textContent = fmt(v); t.set(v); });
-    const end = () => { if (live) { live = false; if (t.done) t.done(); } };
+    input.addEventListener('input', () => { const tt = this.dialTarget; if (!live) { live = true; if (tt.start) tt.start(); } const v = +input.value; out.textContent = fmt(v); tt.set(v); });
+    const end = () => { const tt = this.dialTarget; if (live) { live = false; if (tt.done) tt.done(); } };
     input.addEventListener('change', end); input.addEventListener('pointerup', end); input.addEventListener('touchend', end);
-    out.onclick = () => { if (t.def === undefined || t.disabled) return; input.value = t.def; out.textContent = fmt(t.def); t.set(t.def); };
-    d.append(h('div', { class: 'dtrack' }, input), out);
-    this.dialInput = input; this.dialOut = out; this.dialTarget = t;
+    out.onclick = () => { const tt = this.dialTarget; if (tt.def === undefined || tt.disabled) return; input.value = tt.def; out.textContent = fmt(tt.def); tt.set(tt.def); };
+    parts.push(h('div', { class: 'dtrack' }, input), out);
+    d.replaceChildren(...parts);
+    this.dialInput = input; this.dialOut = out;
   }
   syncDial() {
     const t = this.dialTarget; if (!t || !this.dialInput || !this.dialInput.isConnected) return;
-    const v = t.get(); this.dialInput.value = v; this.dialOut.textContent = t.fmt ? t.fmt(v) : String(v);
+    const v = t.get(); if (+this.dialInput.value !== v) this.dialInput.value = v; const txt = t.fmt ? t.fmt(v) : String(v); if (this.dialOut.textContent !== txt) this.dialOut.textContent = txt;
   }
   markParam(id, on) { const c = this.el.strip.querySelector(`.params .chip[data-id="${id}"]`); if (c) c.classList.toggle('mark', on); }
 
@@ -292,7 +312,7 @@ export class UI {
     const item = (ic, label, fn, dis) => h('button', { class: 'mi', disabled: dis, onclick: () => { close(); fn(); }, html: icon(ic) + `<span>${label}</span>` });
     const card = h('div', { class: 'panel-sheet' },
       h('div', { class: 'grab' }),
-      h('div', { class: 'brand-lg', html: '<b>FACEWAVEE</b><i>PRO</i>' }),
+      h('div', { class: 'brand-lg', html: '<b>FACEWAVEE</b>' }),
       item('photo', 'Open Photo', () => a.io.pick()),
       item('reload', 'Reload Original', async () => { if (await this.confirm('Reload original?', 'All edits will be replaced by the original photo. You can still undo this.', 'Reload')) a.reloadOriginal(); }, !loaded),
       item('trash', 'Close Photo', async () => { if (!a.doc.canUndo || await this.confirm('Close photo?', 'Unsaved changes will be lost.', 'Close Photo', 'Cancel', true)) a.closePhoto(); }, !loaded),
@@ -308,7 +328,7 @@ export class UI {
     const items = isIOS
       ? [['share', 'In Safari, tap the Share button'], ['download', 'Choose “Add to Home Screen”'], ['check', 'Open Facewavee from your Home Screen — it runs full-screen and offline']]
       : [['menu', 'Open the browser menu'], ['download', 'Choose “Install app” or “Add to Home screen”'], ['check', 'Launch it from your Home Screen']];
-    const card = h('div', { class: 'dialog help' }, h('h3', {}, 'Install Facewavee Pro'), h('ul', {}, ...items.map(([g, t]) => h('li', { html: icon(g) + `<span>${t}</span>` }))), h('button', { class: 'btn pri wide', onclick: () => close() }, 'OK'));
+    const card = h('div', { class: 'dialog help' }, h('h3', {}, 'Install Facewavee'), h('ul', {}, ...items.map(([g, t]) => h('li', { html: icon(g) + `<span>${t}</span>` }))), h('button', { class: 'btn pri wide', onclick: () => close() }, 'OK'));
     const close = this.modal(card);
   }
 
@@ -325,7 +345,7 @@ export class UI {
       h('h3', {}, 'Settings'),
       h('div', { class: 'set' }, h('label', {}, 'Export quality'), seg('quality', [['high', 'High'], ['normal', 'Normal'], ['compact', 'Compact']], 'high'), h('small', {}, 'High = JPEG 100 · Normal = JPEG 95 · Compact = JPEG 75')),
       h('div', { class: 'set' }, h('label', {}, 'Working size for large photos'), seg('size', [['ask', 'Ask'], ['recommended', 'Recommended'], ['maximum', 'Maximum']], 'ask'), h('small', {}, `Recommended ${L.rec}px · Maximum ${L.max}px on this device`)),
-      h('p', { class: 'about' }, `Facewavee Pro ${VERSION} · All editing happens on this device. Photos are never uploaded.`),
+      h('p', { class: 'about' }, `Facewavee ${VERSION} · All editing happens on this device. Photos are never uploaded.`),
     );
     this.modal(card, { sheet: true });
   }
@@ -355,4 +375,31 @@ export class UI {
       img, canShare ? shareBtn : null, dl, h('p', { class: 'hint', html: tip }));
     this.modal(card, { sheet: true, onClose: () => setTimeout(() => URL.revokeObjectURL(url), 60000) });
   }
+}
+
+/** Minimal DOM patch: keep matching nodes (same tag + data-k), sync classes / attributes / text / onclick. */
+function morph(live, next) {
+  const a = [...live.childNodes], b = [...next.childNodes];
+  if (a.length !== b.length || a.some((x, i) => !same(x, b[i]))) {
+    // structure changed: keep nodes whose key still exists (rows keep their scroll), replace the rest
+    const byKey = new Map(a.filter(n => n.dataset && n.dataset.k).map(n => [n.dataset.k, n]));
+    const out = b.map(n => { const o = n.dataset && n.dataset.k && byKey.get(n.dataset.k); if (o && same(o, n)) { patch(o, n); return o; } return n; });
+    live.replaceChildren(...out);
+    return;
+  }
+  a.forEach((x, i) => patch(x, b[i]));
+}
+function same(x, y) { return x.nodeType === y.nodeType && x.nodeName === y.nodeName && (x.dataset ? x.dataset.k : undefined) === (y.dataset ? y.dataset.k : undefined); }
+function patch(x, y) {
+  if (x.nodeType === 3) { if (x.data !== y.data) x.data = y.data; return; }
+  if (x.nodeType !== 1) return;
+  for (const at of [...y.attributes]) {
+    if (at.name === 'style' && x.classList.contains('th')) continue;          // thumbnails keep their image
+    if (x.getAttribute(at.name) !== at.value) x.setAttribute(at.name, at.value);
+  }
+  for (const at of [...x.attributes]) if (!y.hasAttribute(at.name) && !(at.name === 'style' && x.classList.contains('th'))) x.removeAttribute(at.name);
+  if (x.classList.contains('th') && !x.style.backgroundImage && y.style.backgroundImage) x.style.backgroundImage = y.style.backgroundImage;
+  if (y.onclick || x.onclick) x.onclick = y.onclick;
+  if (x.namespaceURI === 'http://www.w3.org/2000/svg' && x.nodeName === 'svg') { if (x.innerHTML !== y.innerHTML) x.innerHTML = y.innerHTML; return; }
+  morph(x, y);
 }

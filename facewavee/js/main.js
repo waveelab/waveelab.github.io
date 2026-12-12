@@ -1,4 +1,4 @@
-// Facewavee Pro — application controller.
+// Facewavee — application controller.
 import { GLW } from './core/gl.js';
 import { Effects } from './core/effects.js';
 import { Doc } from './core/document.js';
@@ -88,7 +88,7 @@ class App {
   fatal(msg) {
     document.body.classList.add('fatal');
     const w = document.getElementById('welcome');
-    if (w) w.innerHTML = `<div class="fatal-msg"><b>Facewavee Pro can't start</b><p>${msg}. Please use an up-to-date Safari or Chrome with hardware acceleration.</p></div>`;
+    if (w) w.innerHTML = `<div class="fatal-msg"><b>Facewavee can't start</b><p>${msg}. Please use an up-to-date Safari or Chrome with hardware acceleration.</p></div>`;
   }
 
   /* ---------------- layout & rendering ---------------- */
@@ -108,6 +108,8 @@ class App {
   syncDock() {
     const st = this.stage.getBoundingClientRect(), d = this.dock.getBoundingClientRect();
     const inset = Math.max(0, st.bottom - d.top);
+    // tallest tool panel (Filters / Frames ≈ 280px) + the dock's bottom padding
+    this.view.reserve = 286 + (parseFloat(getComputedStyle(this.dock).paddingBottom) || 0);
     document.documentElement.style.setProperty('--dock-h', inset + 'px');
     this.view.setInset(inset);
   }

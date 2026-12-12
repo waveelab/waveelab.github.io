@@ -1,4 +1,4 @@
-// Facewavee Pro — Patch (healing clone) and Red Eye.
+// Facewavee — Patch (healing clone) and Red Eye.
 import { Tool } from './base.js';
 import { PATCH_COMPOSE } from '../core/shaders.js';
 import { clamp, sampleDisc, dist, TAU } from '../core/util.js';

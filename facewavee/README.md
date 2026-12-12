@@ -1,4 +1,4 @@
-# Facewavee Pro
+# Facewavee
 
 A GPU-accelerated portrait retouching web app. It is fully static: no server, no build step. It is designed for GitHub Pages and for iPhone/iPad Safari.
 All processing happens in the browser with WebGL. Photos are never uploaded.

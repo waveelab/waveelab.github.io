@@ -1,4 +1,4 @@
-// Facewavee Pro — shared utilities
+// Facewavee — shared utilities
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -117,6 +117,7 @@ export function h(tag, props = {}, ...kids) {
     if (k === 'class') e.className = v;
     else if (k === 'style' && typeof v === 'object') Object.assign(e.style, v);
     else if (k === 'html') e.innerHTML = v;
+    else if (k === 'onclick') e.onclick = v;                     // property, so in-place UI updates can swap it
     else if (k.startsWith('on') && typeof v === 'function') e.addEventListener(k.slice(2).toLowerCase(), v);
     else if (k === 'dataset') Object.assign(e.dataset, v);
     else if (v === true) e.setAttribute(k, '');

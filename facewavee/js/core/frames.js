@@ -1,4 +1,4 @@
-// Facewavee Pro — procedural frames (all designs original, drawn with Canvas2D).
+// Facewavee — procedural frames (all designs original, drawn with Canvas2D).
 // Each frame draws an RGBA overlay at image resolution; transparent pixels show the photo.
 import { makeNoise2D, mulberry32, hexToRgb, luma, makeCanvas } from './util.js';
 

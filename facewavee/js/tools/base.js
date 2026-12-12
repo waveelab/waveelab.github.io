@@ -1,4 +1,4 @@
-// Facewavee Pro — tool base classes.
+// Facewavee — tool base classes.
 import { BrushMask, StrokeSampler } from '../core/brush.js';
 import { BRUSH_COMPOSE } from '../core/shaders.js';
 import { store, clamp } from '../core/util.js';

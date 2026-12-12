@@ -1,4 +1,4 @@
-// Facewavee Pro — Filters.
+// Facewavee — Filters.
 //
 // Pipeline (each stage re-rendered only when its settings change):
 //   photo ──LOOK pass (lens curves + toning, lighting, texture)──▶ look
