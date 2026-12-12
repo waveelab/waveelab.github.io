@@ -122,9 +122,8 @@ class App {
     const st = this.stage.getBoundingClientRect(), d = this.dock.getBoundingClientRect();
     const inset = Math.max(0, st.bottom - d.top);
     // tallest tool panel (Filters / Frames ≈ 280px) + the dock's bottom padding
-    if (!this.view.reserve) this.view.reserve = 300 + (parseFloat(getComputedStyle(this.dock).paddingBottom) || 0);
     document.documentElement.style.setProperty('--dock-h', inset + 'px');
-    this.view.setInset(inset);
+    this.view.setInset(inset, !this.tool);
   }
   requestRender(continuous) {
     if (continuous) this.continuous = true;

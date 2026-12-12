@@ -5,21 +5,21 @@ export class View {
   constructor() {
     this.s = 1; this.x = 0; this.y = 0; this.fit = 1;
     this.w = 1; this.h = 1; this.iw = 0; this.ih = 0; this.dpr = 1;
-    this.pad = 14; this._anim = null; this.onChange = null;
+    this.pad = 6; this._anim = null; this.onChange = null;
     this.fitted = true;              // true while the photo is shown "fit to screen"
     this.inset = 0;                  // height covered by the tool panel at the bottom
   }
   get vh() { return Math.max(40, this.h - this.inset); }
   /** The panel changed height: glide the photo into the new free area (canvas is not resized). */
-  setInset(b) {
-    // The photo is laid out ONCE for a fixed bottom reserve (room for the tallest tool panel).
-    // Opening, switching or closing tools only updates the fit used by future "fit" actions:
-    // the photo on screen never moves.
-    const eff = Math.max(b, Math.min(this.reserve || 0, this.h * 0.45));
-    const first = this.inset === 0;
-    if (Math.abs(eff - this.inset) < 0.5 && !first) return;
-    this.inset = eff; this.computeFit();
-    if (first && this.iw && this.fitted) this.fitNow();
+  /**
+   * b = height covered by the bottom bar. The photo is fitted to the space above the HOME toolbar
+   * (edge to edge, centred). Tool panels open over it without moving the photo.
+   */
+  setInset(b, home) {
+    if (!home && this.inset) return;                 // a tool panel: never move the photo
+    if (Math.abs(b - this.inset) < 0.5) return;
+    this.inset = b; this.computeFit();
+    if (this.iw && this.fitted) this.fitNow();
   }
   /** Stage resized (e.g. the tool panel opened). A fitted photo glides to the new fit instead of jumping. */
   setStage(w, h, dpr) {
@@ -39,7 +39,7 @@ export class View {
   }
   computeFit() {
     if (!this.iw) return;
-    this.fit = Math.min((this.w - this.pad * 2) / this.iw, (this.vh - this.pad * 2) / this.ih);
+    this.fit = Math.min(this.w / this.iw, (this.vh - this.pad * 2) / this.ih);   // full width allowed, small gap top/bottom
   }
   get minS() { return this.fit * 0.6; }
   get maxS() { return Math.max(this.fit * 20, 6); }
