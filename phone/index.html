@@ -3471,12 +3471,12 @@ void main(){
 const FS_BLUR = `precision highp float;varying vec2 uv;
 uniform sampler2D t;uniform vec2 uStep;uniform vec3 uSig;uniform float uRad;
 void main(){
-  vec3 k=-0.5/(uSig*uSig);vec3 acc=vec3(0.0);vec3 ws=vec3(0.0);
-  for(int i=-26;i<=26;i++){
+  vec3 k=-0.5/(uSig*uSig);vec3 acc=texture2D(t,uv).rgb;vec3 ws=vec3(1.0);
+  for(int i=1;i<=26;i++){
     float x=float(i);
-    if(abs(x)>uRad)continue;
+    if(x>uRad)break;
     vec3 w=exp(x*x*k);
-    acc+=w*texture2D(t,uv+uStep*x).rgb;ws+=w;
+    acc+=w*(texture2D(t,uv+uStep*x).rgb+texture2D(t,uv-uStep*x).rgb);ws+=2.0*w;
   }
   gl_FragColor=vec4(acc/ws,1.0);
 }`;
@@ -3640,36 +3640,60 @@ const GLR = (() => {
       gl.uniform3fv(u.uNL, NL); gl.uniform3fv(u.uNC, NC);
     });
   }
-  return { init, upload, prep, stats, finish, get ready(){ return ready; }, get gl(){ return gl; }, get canvas(){ return canvas; } };
+  return { init, upload, prep, stats, finish, get ready(){ return ready; }, get gl(){ return gl; }, get canvas(){ return canvas; },
+    get lost(){ return !gl || gl.isContextLost(); } };
 })();
 
 
 function gainFromLogAvg(la){ const t = Math.min(1, Math.max(0, (la - 0.31) / (0.22 - 0.31))); return 1 + 2 * t * t * (3 - 2 * t); }
-let ok = null, gain = 1, n = 0;
-let lutState = 'idle';
-function preload(){
-  if(window.__DCF_LUT){ LUT_DATA = window.__DCF_LUT; lutState = 'ready'; return; }
-  if(lutState !== 'idle') return; lutState = 'loading';
-  const sc = document.createElement('script'); sc.src = 'dcf-luts.js'; sc.async = true;
-  sc.onload = () => { if(window.__DCF_LUT){ LUT_DATA = window.__DCF_LUT; lutState = 'ready'; } else lutState = 'idle'; };
-  sc.onerror = () => { lutState = 'idle'; };
+let ok = null, gain = 1, n = 0, fails = 0;
+/* 色表载入。以前载入失败会把状态打回 idle，取景每帧（约 55ms）都重新插一次 <script>，
+   同时 shoot() 落到没有 DREAMY/CX70 参数的 CPU 路径而抛异常 → 取景黑屏、界面一闪一闪。
+   现在：失败后间隔 1.5s / 3s / 4.5s 重试，3 次都失败才判定为缺文件；内容不完整（旧缓存等）也算失败 */
+let lutState = 'idle', lutTries = 0, lutRetryAt = 0, lutEl = null;
+const LUT_B64 = Math.ceil(LUT_N * LUT_N * LUT_N * 3 / 3) * 4;
+function lutValid(d){ return !!d && FILTERS.every(f => typeof d[f.id] === 'string' && d[f.id].length === LUT_B64); }
+function lutFail(){ lutTries++; lutState = 'failed'; lutRetryAt = performance.now() + 1500 * lutTries; if(lutEl){ lutEl.remove(); lutEl = null; } }
+function preload(force){
+  if(lutState === 'ready') return;
+  if(lutValid(window.__DCF_LUT)){ LUT_DATA = window.__DCF_LUT; lutState = 'ready'; return; }
+  if(force && lutState === 'failed'){ lutTries = 0; lutRetryAt = 0; }
+  if(lutState === 'loading') return;
+  if(lutState === 'failed' && (lutTries >= 3 || performance.now() < lutRetryAt)) return;
+  lutState = 'loading';
+  const sc = lutEl = document.createElement('script'); sc.src = 'dcf-luts.js'; sc.async = true;
+  sc.onload = () => { lutEl = null; if(lutValid(window.__DCF_LUT)){ LUT_DATA = window.__DCF_LUT; lutState = 'ready'; } else lutFail(); };
+  sc.onerror = () => lutFail();
   document.head.appendChild(sc);
 }
-function ensure(){ if(ok !== null) return ok; preload(); if(lutState !== 'ready') return false; try{ const c = document.createElement('canvas'); c.width = W; c.height = H; GLR.init(c); ok = true; }catch(e){ ok = false; } return ok; }
+/* iOS 切到后台再回来时常会丢失 WebGL 上下文（之后画出来全黑）：检测到就换一块新画布重建 */
+function ensure(){
+  if(ok === false || (ok === true && !GLR.lost)) return ok;
+  preload(); if(lutState !== 'ready') return false;
+  try{ const c = document.createElement('canvas'); c.width = W; c.height = H;
+    c.addEventListener('webglcontextlost', e => e.preventDefault(), false);
+    GLR.init(c); ok = true; fails = 0; }catch(e){ ok = false; }
+  return ok;
+}
 /* el: video/canvas; o:{fi, mirror, zoom, expo, still} */
 function render(el, sw, sh, o){
   if(!sw || !sh || !ensure()) return false;
-  const f = FILTERS[o.fi];
-  if(!GLR.upload(el)) return false;
-  GLR.prep({ srcW:sw, srcH:sh, fit:'cover', mirror:!!o.mirror, zoom:o.zoom || 1, expo:o.expo || 1 });
-  if(f.noise.adaptive){
-    if(o.still) gain = gainFromLogAvg(GLR.stats());
-    else if(n % 4 === 0) gain += (gainFromLogAvg(GLR.stats()) - gain) * 0.35;
-  }
-  GLR.finish({ filter:f, seed:Math.random() * 97 + 1, gain });
-  n++; return true;
+  try{
+    const f = FILTERS[o.fi];
+    if(!GLR.upload(el)) throw new Error('upload');
+    GLR.prep({ srcW:sw, srcH:sh, fit:'cover', mirror:!!o.mirror, zoom:o.zoom || 1, expo:o.expo || 1 });
+    if(f.noise.adaptive){
+      if(o.still) gain = gainFromLogAvg(GLR.stats());
+      else if(n % 4 === 0) gain += (gainFromLogAvg(GLR.stats()) - gain) * 0.35;
+    }
+    GLR.finish({ filter:f, seed:Math.random() * 97 + 1, gain });
+    if(GLR.lost) throw new Error('lost');
+    n++; fails = 0; return true;
+  }catch(e){ if(++fails >= 10) ok = false; return false; }
 }
-return { render, preload, FILTERS, W, H, get canvas(){ return GLR.canvas; }, get ok(){ return ensure(); }, get loading(){ return lutState !== 'ready' && ok === null; } };
+return { render, preload, FILTERS, W, H, get canvas(){ return GLR.canvas; }, get ok(){ return ensure(); },
+  get loading(){ return ok === null && lutState !== 'ready' && !(lutState === 'failed' && lutTries >= 3); },
+  get error(){ return ok === false ? 'FILTER NEEDS WEBGL' : (ok === null && lutState === 'failed' && lutTries >= 3) ? 'FILTER FILE MISSING' : ''; } };
 })();
 /* =====================================================================
    Camera：DEFAULT（照片 1200x1600、视频 240x320 12fps）/ DREAMY、CX70（照片与视频 480x640、视频 18fps）/ 前后摄 / 闪光灯
@@ -3680,6 +3704,7 @@ const Camera=(()=>{
   let mode='photo',stream=null,audioStream=null,facing='environment',flashOn=false,torchOK=false,phase='init',err='',flashT=0,whiteT=0,
       photoBlob=null,photoImg=null,videoBlob=null,videoURL=null,rec=null,chunks=[],recT=0,frameAcc=0,mime='',busy=false;
   const mk=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return[c,c.getContext('2d',{willReadFrequently:true})];};
+  const mkGPU=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return[c,c.getContext('2d')];};  // 只用来 drawImage、不读像素的画布留在 GPU 上
   const [vc,vcg]=mk(240,320);
   let zoom=1;
   function crop(vw,vh,tw,th){const s=Math.max(tw/vw,th/vh)*zoom,w=tw/s,h=th/s;return[(vw-w)/2,(vh-h)/2,w,h];}
@@ -3688,7 +3713,7 @@ const Camera=(()=>{
   // ===== 画质引擎：按 retroeditor 着色器的算法与参数在 CPU 上复现 =====
   // 所有模式共用可调「Film Exposure」（±2EV，默认 0 = 正常曝光）
   const FXS=['DEFAULT','DREAMY','CX70'];let fx=0,ev=0;
-  const GLF={DREAMY:0,CX70:1},isGL=()=>FXS[fx]!=='DEFAULT';let recFps=12,viewT=0;const [vcache,vcacheg]=mk(240,320);
+  const GLF={DREAMY:0,CX70:1},isGL=()=>FXS[fx]!=='DEFAULT';let recFps=12,viewT=0;const [vcache,vcacheg]=mkGPU(240,320),[feed,feedg]=mkGPU(DCF.W*2,DCF.H*2);
   const GR=.02;  // 所有非 FILM 滤镜共用：FILM 颗粒的 10%，极细极薄
   const P={
     DEFAULT:{glow:.12,glowBlur:.08,sharp:.2,lofi:.25,nLuma:.08,nChroma:.08,bloomInt:.08,bloomRad:.08,bloomThresh:.08,sat:.3}
@@ -3708,7 +3733,7 @@ const Camera=(()=>{
   // safeBlur：8 点环形平均（与原文件一致），大半径时从预模糊图取样避免锯齿
   function ringAt(src,w,h,x,y,rad,out,sc){let r=0,g=0,b=0;for(let k=0;k<8;k++){const X=ci(Math.round(x+RING[k][0]*rad),0,w-1),Y=ci(Math.round(y+RING[k][1]*rad),0,h-1),q=(Y*w+X)*4;r+=src[q];g+=src[q+1];b+=src[q+2];}out[0]=r/8*sc;out[1]=g/8*sc;out[2]=b/8*sc;}
   function proc(src,sx,sy,sw,sh,w,h,mirror,boost,kind){
-    const b=B(w,h),g=b.g,n=w*h,{R,G,L}=b,F=FXS[fx],p=P[F],u=w/1000;
+    const b=B(w,h),g=b.g,n=w*h,{R,G,L}=b,F=FXS[fx],p=P[F]||P.DEFAULT,u=w/1000;  // DREAMY/CX70 暂时走不了 WebGL 时用 DEFAULT 参数顶上
     g.save();if(mirror){g.translate(w,0);g.scale(-1,1);}g.imageSmoothingEnabled=true;g.drawImage(src,sx,sy,sw,sh,0,0,w,h);g.restore();
     const img=g.getImageData(0,0,w,h),a=img.data,raw=new Uint8ClampedArray(a);
     const needBig=p.iblur||p.bloomInt||p.hal||p.glow,bigR=Math.max(p.iblur?Math.max(2,24*p.iblur):0,(p.bloomInt||p.hal)?10+50*Math.max(p.bloomRad||.4,p.hal||0):0,p.glow?4+56*(p.glowBlur||.5):0)*u;
@@ -3746,14 +3771,26 @@ const Camera=(()=>{
     g.putImageData(img,0,0);return b.c;
   }
   const WR={photo:{DEFAULT:[900,1200]},video:[240,320],view:[120,160]};
+  // DREAMY/CX70：先把取景区域（已含 3:4 裁切和变焦）画进一张普通 2D 画布，再交给 WebGL。
+  // iOS Safari 把 getUserMedia 的 <video> 直接传进 WebGL 不可靠（黑帧、方向不对），而 2D drawImage 正是 DEFAULT 在用、一直正常的路径
+  function glShoot(kind,src,sx,sy,sw,sh,dst,dg,mirror,boost){
+    if(!DCF.ok)return false;
+    const fw=Math.max(1,Math.min(DCF.W*2,Math.round(sw))),fh=Math.round(fw*4/3);
+    if(feed.width!==fw||feed.height!==fh){feed.width=fw;feed.height=fh;}
+    feedg.imageSmoothingEnabled=true;feedg.drawImage(src,sx,sy,sw,sh,0,0,fw,fh);
+    if(!DCF.render(feed,fw,fh,{fi:GLF[FXS[fx]],mirror,zoom:1,expo:Math.pow(2,ev)*(boost||1),still:kind==='photo'}))return false;
+    dg.imageSmoothingEnabled=true;dg.drawImage(DCF.canvas,0,0,dst.width,dst.height);return true;}
   function shoot(kind,src,sx,sy,sw,sh,dst,dg,mirror,boost){
     if(isGL()){
-      if(DCF.render(src,src.videoWidth,src.videoHeight,{fi:GLF[FXS[fx]],mirror,zoom,expo:Math.pow(2,ev)*(boost||1),still:kind==='photo'})){dg.imageSmoothingEnabled=true;dg.drawImage(DCF.canvas,0,0,dst.width,dst.height);return;}
-      if(DCF.loading){if(kind==='photo')flash('LOADING FILTER...','bad');}else{fx=0;flash('FILTER NEEDS WEBGL','bad');}
+      if(glShoot(kind,src,sx,sy,sw,sh,dst,dg,mirror,boost))return;
+      const er=DCF.error;
+      if(er){fx=0;flash(er,'bad');}
+      else if(kind==='photo')flash('LOADING FILTER...','bad');
+      // 色表还在下载：这一帧先用 DEFAULT 画面顶上，不再黑屏、不再抛异常
     }
-    const F=FXS[fx],[w,h]=kind==='photo'?WR.photo[F]:WR[kind],c=proc(src,sx,sy,sw,sh,w,h,mirror,boost,kind);
+    const F=FXS[fx],[w,h]=kind==='photo'?(WR.photo[F]||WR.photo.DEFAULT):WR[kind],c=proc(src,sx,sy,sw,sh,w,h,mirror,boost,kind);
     dg.imageSmoothingEnabled=true;dg.drawImage(c,0,0,dst.width,dst.height);}
-  function nextFx(){fx=(fx+1)%FXS.length;SFX.key();flash(FXS[fx]);}
+  function nextFx(){fx=(fx+1)%FXS.length;if(isGL())DCF.preload(true);SFX.key();flash(FXS[fx]);}
   function setEV(d){const nv=clamp(Math.round((ev+d)*3)/3,-2,2);if(nv===ev){SFX.err();return;}ev=nv;SFX.key();}
   const evTxt=()=>'EV '+(ev>0?'+':ev<0?'-':'±')+Math.abs(ev).toFixed(1);
   function micMode(on){window.__micMode=on;try{if(navigator.audioSession)navigator.audioSession.type=on?'play-and-record':'ambient';}catch(e){}}
@@ -3802,7 +3839,7 @@ const Camera=(()=>{
     const own=stream&&stream.getAudioTracks().length?stream:null;audioStream=null;
     if(!own){try{audioStream=await navigator.mediaDevices.getUserMedia({audio:true});}catch(e){audioStream=null;flash('NO MIC ACCESS','bad');}}
     if(flashOn)await setTorch(true);
-    const gl=isGL();if(gl&&!DCF.ok){if(!DCF.loading){fx=0;flash('FILTER NEEDS WEBGL','bad');}}
+    if(isGL()&&!DCF.ok){const er=DCF.error;if(er){fx=0;flash(er,'bad');}}
     recFps=isGL()?18:12;vc.width=isGL()?DCF.W:240;vc.height=isGL()?DCF.H:320;
     const s=vc.captureStream(recFps),asrc=own||audioStream;if(asrc&&asrc.getAudioTracks().length){asrc.getAudioTracks().forEach(t=>t.enabled=true);const at=micTrack(asrc);if(at)s.addTrack(at);}else flash('NO MIC ACCESS','bad');
     mime=pickMime();chunks=[];
@@ -3823,7 +3860,7 @@ const Camera=(()=>{
   function toggleFlash(){flashOn=!flashOn;SFX.key();flash(flashOn?(torchOK?'FLASH ON':'SCREEN FLASH ON'):'FLASH OFF');if(phase==='rec')setTorch(flashOn);}
   let active=false;
   document.addEventListener('visibilitychange',()=>{if(!active)return;if(document.hidden){if(phase==='rec')stopRec();stopStream();}else if(phase==='view'||phase==='init')openCam();});
-  api.start=()=>{active=true;mode='photo';zoom=1;DCF.preload();openCam();};
+  api.start=()=>{active=true;mode='photo';zoom=1;DCF.preload(true);openCam();};
   api.stop=()=>{active=false;stopRec();stopStream();micMode(false);if(micSrc){try{micSrc.disconnect();}catch(e){}micSrc=null;}pv.pause();pv.style.display='none';if(photoImg&&photoImg.src){try{URL.revokeObjectURL(photoImg.src);}catch(e){}photoImg=null;}if(videoURL){try{URL.revokeObjectURL(videoURL);}catch(e){}videoURL=null;}photoBlob=null;videoBlob=null;};
   api.update=dt=>{
     if(flashT>0)flashT-=dt*3;if(whiteT>0)whiteT-=dt*2.5;
@@ -3864,7 +3901,7 @@ const Camera=(()=>{
       const vw=camV.videoWidth,vh=camV.videoHeight;
       if(vw){
         if(phase==='rec'){ctx.imageSmoothingEnabled=true;ctx.drawImage(vc,0,0,240,320);ctx.imageSmoothingEnabled=false;}
-        else if(isGL()){const now=performance.now();if(now-viewT>=1000/18||!viewT){viewT=now;shoot('view',camV,0,0,vw,vh,vcache,vcacheg,facing==='user',flashOn&&!torchOK?1.2:1);}
+        else if(isGL()){const now=performance.now();if(now-viewT>=1000/18||!viewT){viewT=now;const [sx,sy,sw,sh]=crop(vw,vh,3,4);shoot('view',camV,sx,sy,sw,sh,vcache,vcacheg,facing==='user',flashOn&&!torchOK?1.2:1);}
           ctx.imageSmoothingEnabled=true;ctx.drawImage(vcache,0,0,240,320);ctx.imageSmoothingEnabled=false;}
         else{const [sx,sy,sw,sh]=crop(vw,vh,3,4);shoot('view',camV,sx,sy,sw,sh,c2,ctx,facing==='user',flashOn&&!torchOK?1.2:1);ctx.imageSmoothingEnabled=false;}
       }else ptext('OPENING CAMERA...',120,160,12,'#fff','center');
@@ -3874,7 +3911,7 @@ const Camera=(()=>{
       icon(200,22,'flash',flashOn);ptext(flashOn?'ON':'OFF',232,34,8,flashOn?'#ffe85a':'#8a90a0','right');
       const c='rgba(255,255,255,.75)';[[18,60],[206,60],[18,280],[206,280]].forEach(([x,y],i)=>{FR(x,y,16,1,c);FR(i%2?x+15:x,i<2?y:y-15,1,16,c);});
       FR(114,168,12,1,c);FR(120,162,1,13,c);
-      if(phase==='view'){FR(60,282,120,14,'rgba(0,0,0,.55)');ptext('< '+FXS[fx]+' >',120,292,8,'#ffe85a','center');}
+      if(phase==='view'){FR(60,282,120,14,'rgba(0,0,0,.55)');ptext('< '+FXS[fx]+(isGL()&&DCF.loading?' LOADING':'')+' >',120,292,8,'#ffe85a','center');}
       // 曝光刻度（右侧）：+2EV 在上，-2EV 在下
       FR(216,66,18,188,'rgba(0,0,0,.45)');ptext('+',225,78,8,'#fff','center');ptext('-',225,250,8,'#fff','center');
       for(let k=-6;k<=6;k++){const yy=160-k*12;FR(k%3?222:219,yy,k%3?6:12,1,k?'rgba(255,255,255,.55)':'#fff');}

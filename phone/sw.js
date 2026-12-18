@@ -1,10 +1,11 @@
 // WAV PHONE 离线缓存。发布新版本时把 VERSION 改一下即可让用户更新。
 // 打开速度：页面本身「先用缓存秒开，后台再取新版」，不必每次等网络下载整页。
-const VERSION = 'wavphone-v1.13';
+const VERSION = 'wavphone-v1.14';
 const CORE = ['./', './index.html', './dcf-luts.js', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 
+// 安装时绕过浏览器 HTTP 缓存（GitHub Pages 默认缓存 10 分钟），保证 index.html 和 dcf-luts.js 是同一版
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(CORE.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {
@@ -26,9 +27,9 @@ self.addEventListener('fetch', e => {
     }));
     return;
   }
-  // 其他同源静态资源：缓存优先
-  e.respondWith(caches.match(req, { ignoreSearch: true }).then(hit => hit || fetch(req).then(r => {
-    if (r && r.ok) { const cp = r.clone(); caches.open(VERSION).then(c => c.put(req, cp)); }
+  // 其他同源静态资源：缓存优先。只查当前版本的缓存，旧版本留下的 dcf-luts.js 等不会被拿来配新页面
+  e.respondWith(caches.open(VERSION).then(c => c.match(req, { ignoreSearch: true }).then(hit => hit || fetch(req).then(r => {
+    if (r && r.ok) c.put(req, r.clone());
     return r;
-  })));
+  }))));
 });
