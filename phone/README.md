@@ -36,6 +36,7 @@ When you upload a new `index.html`, also change `VERSION` in `sw.js` (e.g. `wavp
 | File | Purpose |
 |---|---|
 | `index.html` | The whole app (HTML, CSS and JavaScript in one file) |
+| `dcf-luts.js` | Colour tables for the DREAMY and CX70 camera filters, loaded when the Camera opens |
 | `manifest.webmanifest` | Home-screen name, colours and icons |
 | `sw.js` | Offline cache |
 | `icons/` | App icons (192, 512, Apple touch icon) |

@@ -1,6 +1,7 @@
-// WAV PHONE 离线缓存：首次打开后即可离线使用。发布新版本时把 VERSION 改一下即可让用户更新。
-const VERSION = 'wavphone-v1.12';
-const CORE = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
+// WAV PHONE 离线缓存。发布新版本时把 VERSION 改一下即可让用户更新。
+// 打开速度：页面本身「先用缓存秒开，后台再取新版」，不必每次等网络下载整页。
+const VERSION = 'wavphone-v1.13';
+const CORE = ['./', './index.html', './dcf-luts.js', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));
@@ -14,17 +15,20 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  // 页面本身：优先联网获取最新版，失败时用缓存
+  if (url.origin !== location.origin) return;
+  // 页面：缓存优先立即返回，同时后台更新缓存（下次打开就是新版）
   if (req.mode === 'navigate') {
-    e.respondWith(fetch(req).then(r => { const cp = r.clone(); caches.open(VERSION).then(c => c.put('./index.html', cp)); return r; })
-      .catch(() => caches.match('./index.html')));
+    e.respondWith(caches.open(VERSION).then(async c => {
+      const hit = await c.match('./index.html');
+      const net = fetch(req).then(r => { if (r && r.ok) c.put('./index.html', r.clone()); return r; });
+      if (hit) { e.waitUntil(net.catch(() => {})); return hit; }
+      return net.catch(() => c.match('./index.html'));
+    }));
     return;
   }
-  // 字体与本地静态资源：缓存优先
-  if (url.origin === location.origin || /fonts\.(googleapis|gstatic)\.com$/.test(url.hostname)) {
-    e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(r => {
-      if (r && (r.ok || r.type === 'opaque')) { const cp = r.clone(); caches.open(VERSION).then(c => c.put(req, cp)); }
-      return r;
-    }).catch(() => caches.match(req))));
-  }
+  // 其他同源静态资源：缓存优先
+  e.respondWith(caches.match(req, { ignoreSearch: true }).then(hit => hit || fetch(req).then(r => {
+    if (r && r.ok) { const cp = r.clone(); caches.open(VERSION).then(c => c.put(req, cp)); }
+    return r;
+  })));
 });
