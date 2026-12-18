@@ -3,7 +3,19 @@
 A retro pocket phone in a single web page: a 240×320 pixel LCD with switchable phone skins
 (Auto / Black / Pearl / Nokia Classic / Windows Mobile / iPod / iPhone), games, a retro camera and a paint app.
 
-**Apps:** Camera · Paint · Sky Tower · Snake · Trio Town · 2048 · Magic Sushi · Melon Merge · Gold Miner · Solitaire · Settings
+**Apps:** Camera · Paint · Sky Tower · Trio Town · 2048 · Block Puzzle · Melon Merge · Gold Miner · Settings
+
+## Melon Merge tools
+
+Every point you score is also banked as a spendable point (saved on the phone, carried over between games). Spend them on tools from the bar at the top of the crate: **Swap** 20, **Shake** 50, **Hammer** 80 (smash one fruit), **Magic** 150 (grow one fruit a size).
+
+## Camera filters
+
+- **DEFAULT** - the original look. Photos 1200×1600, video 240×320 at 12 fps.
+- **DREAMY** - soft focus, blue-violet halo around highlights, fine grain that grows in dark scenes. Photos and video 480×640, video 18 fps.
+- **CX70** - early camera-phone CMOS: horizontal smear, grey highlights, bloom. Photos and video 480×640, video 18 fps.
+
+Press the green call key (or tap the bottom of the viewfinder) to switch filters. DREAMY and CX70 render with WebGL.
 
 ## Publish with GitHub Pages
 
