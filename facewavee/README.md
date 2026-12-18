@@ -1,44 +1,40 @@
-# Facewavee
+# WAV PHONE
 
-A GPU-accelerated portrait retouching web app. It is fully static: no server, no build step. It is designed for GitHub Pages and for iPhone/iPad Safari.
-All processing happens in the browser with WebGL. Photos are never uploaded.
+A retro pocket phone in a single web page: a 240×320 pixel LCD with switchable phone skins
+(Auto / Black / Pearl / Nokia Classic / Windows Mobile / iPod / iPhone), games, a retro camera and a paint app.
 
-## Deploy to GitHub Pages
-1. Create a repository and upload **everything in this folder** to the repository root, keeping the folder structure: `index.html`, `css/`, `js/`, `icons/`, `manifest.webmanifest`, `sw.js`.
-2. Go to Settings → Pages → Source: *Deploy from a branch* → `main` / `(root)` → Save.
-3. Open `https://<user>.github.io/<repo>/`.
-4. On iPhone: in Safari, tap Share → *Add to Home Screen*. It then runs full-screen like an app and works offline.
+**Apps:** Camera · Paint · Sky Tower · Snake · Trio Town · 2048 · Magic Sushi · Melon Merge · Gold Miner · Solitaire · Settings
 
-> The app uses ES modules, so it must be served over http(s). Opening `index.html` directly with `file://` will not work.
-> To test locally, run `python3 -m http.server` in this folder and open `http://localhost:8000`.
+## Camera filters
 
-## Tools (bottom toolbar order)
-| Tool | What you get |
+- **DEFAULT** - the original look. Photos 1200×1600, video 240×320 at 12 fps.
+- **DREAMY** - soft focus, blue-violet halo around highlights, fine grain that grows in dark scenes. Photos and video 480×640, video 18 fps.
+- **CX70** - early camera-phone CMOS: horizontal smear, grey highlights, bloom. Photos and video 480×640, video 18 fps.
+
+Press the green call key (or tap the bottom of the viewfinder) to switch filters. DREAMY and CX70 render with WebGL.
+
+## Publish with GitHub Pages
+
+1. Create a new repository and upload everything in this folder (keep the `icons/` folder and the `.nojekyll` file).
+2. In the repository go to **Settings → Pages**, set **Source** to *Deploy from a branch*, choose `main` and `/ (root)`, then **Save**.
+3. After a minute the site is live at `https://<your-name>.github.io/<repo-name>/`.
+
+## Install on iPhone
+
+Open the site in **Safari → Share → Add to Home Screen**. It launches full screen and works offline after the first visit.
+
+## Updating
+
+When you upload a new `index.html`, also change `VERSION` in `sw.js` (e.g. `wavphone-v2`) so installed copies pick up the update.
+
+## Files
+
+| File | Purpose |
 |---|---|
-| Reshape | Reshape · Refine · Expand · Shrink · Restore — default size 100 %, strength 20 % |
-| Smooth | Smooth · Smoother · Erase — default strength 30 % |
-| Details | Details · Erase |
-| Patch | Tap a blemish to patch it · drag the circles · pinch/twist to resize/rotate · tap the patch to mirror · default edge softness 80 % |
-| Whiten | Whiten · Erase |
-| Tones | 24 colours, Light / Shade · Picker (or long-press) · Fill / Clear · Erase |
-| Red Eye | Red Eye · White Eye |
-| Filters | **Lens** (34) · **Light** (13) · **Texture** (13) · **Retro** presets (17) · **Gel · NTSC · CRT · LED · Bloom · Noise · Angle · Adjust** (all parameters from the retro editor, same 0–100 scale and defaults) · Brush / Erase for local filtering |
-| Frames | 18 Classic + 12 Artistic · 12 colours · paper texture |
-| Crop | Free / Original / 1:1 / 4:3 / 3:2 / 16:10 / 16:9 / 2.35:1 · rotate · flip · straighten |
+| `index.html` | The whole app (HTML, CSS and JavaScript in one file) |
+| `manifest.webmanifest` | Home-screen name, colours and icons |
+| `sw.js` | Offline cache |
+| `icons/` | App icons (192, 512, Apple touch icon) |
+| `.nojekyll` | Tells GitHub Pages to serve files as-is |
 
-Hold the compare button at the top to see the original photo.
-
-## Using it on a phone
-* One finger paints or adjusts with the current tool; two fingers zoom and move the photo; double-tap zooms in or back to fit.
-* Each tool keeps its controls in one place: options at the top, a single slider (tap the labels to choose Size / Strength / etc.; tap the number to reset), small action buttons, and the modes between ✕ and ✓.
-* In Filters, pick a category, then **swipe sideways on the photo** to change the selected amount or parameter.
-* No intro screens. Menu → Gestures shows a short gesture guide if you need it.
-
-## Install as an app (PWA)
-iPhone: open the site in Safari → Share → **Add to Home Screen**. It then opens full-screen and works offline.
-Android / Chrome: Menu → **Install app** (or Facewavee menu → Install App).
-After an update, the new version loads the next time the app is opened.
-
-## Saving to the iPhone photo library
-Tap Share → **Save to Photos** → choose **Save Image** in the system share sheet.
-You can also long-press the preview picture in the save sheet and choose *Save to Photos*.
+The camera needs HTTPS (GitHub Pages provides it) and camera permission in Safari.

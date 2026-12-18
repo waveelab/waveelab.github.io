@@ -1,37 +1,30 @@
-// Facewavee — service worker: installable, offline-capable PWA.
-// Paths are relative so it works under a GitHub Pages sub-path (/user.github.io/repo/).
-const VERSION = 'fwp-2.5.3';
-const SHELL = [
-  './', './index.html', './manifest.webmanifest', './css/app.css',
-  './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
-  './js/main.js',
-  './js/core/util.js', './js/core/gl.js', './js/core/shaders.js', './js/core/effects.js', './js/core/document.js',
-  './js/core/brush.js', './js/core/view.js', './js/core/io.js', './js/core/looks.js', './js/core/frames.js', './js/core/retro.js',
-  './js/ui/ui.js', './js/ui/icons.js', './js/ui/overlay.js',
-  './js/tools/base.js', './js/tools/retouch.js', './js/tools/reshape.js', './js/tools/patch.js', './js/tools/filters.js', './js/tools/layout.js',
-];
+// WAV PHONE 离线缓存：首次打开后即可离线使用。发布新版本时把 VERSION 改一下即可让用户更新。
+const VERSION = 'wavphone-v1.10';
+const CORE = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
+
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));
 });
+
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
-// Network first: always load the newest deployed files when online; fall back to the cache offline.
+
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin !== location.origin) return;
-  const key = req.mode === 'navigate' ? './index.html' : req;
-  e.respondWith((async () => {
-    const cache = await caches.open(VERSION);
-    try {
-      const r = await fetch(req, { cache: 'no-cache' });
-      if (r && r.ok && r.type === 'basic') cache.put(key, r.clone());
+  // 页面本身：优先联网获取最新版，失败时用缓存
+  if (req.mode === 'navigate') {
+    e.respondWith(fetch(req).then(r => { const cp = r.clone(); caches.open(VERSION).then(c => c.put('./index.html', cp)); return r; })
+      .catch(() => caches.match('./index.html')));
+    return;
+  }
+  // 字体与本地静态资源：缓存优先
+  if (url.origin === location.origin || /fonts\.(googleapis|gstatic)\.com$/.test(url.hostname)) {
+    e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(r => {
+      if (r && (r.ok || r.type === 'opaque')) { const cp = r.clone(); caches.open(VERSION).then(c => c.put(req, cp)); }
       return r;
-    } catch (_) {
-      const hit = await cache.match(key, { ignoreSearch: true });
-      return hit || new Response('Offline', { status: 503, statusText: 'Offline' });
-    }
-  })());
+    }).catch(() => caches.match(req))));
+  }
 });
