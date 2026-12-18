@@ -1,6 +1,6 @@
 // WAV PHONE 离线缓存。发布新版本时把 VERSION 改一下即可让用户更新。
 // 打开速度：页面本身「先用缓存秒开，后台再取新版」，不必每次等网络下载整页。
-const VERSION = 'wavphone-v1.14';
+const VERSION = 'wavphone-v1.15';
 const CORE = ['./', './index.html', './dcf-luts.js', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 
 // 安装时绕过浏览器 HTTP 缓存（GitHub Pages 默认缓存 10 分钟），保证 index.html 和 dcf-luts.js 是同一版

@@ -11,13 +11,14 @@ Every point you score is also banked as a spendable point (saved on the phone, c
 
 ## Camera filters
 
-- **DEFAULT** - the original look. Photos 1200×1600, video 240×320 at 12 fps.
-- **DREAMY** - soft focus, blue-violet halo around highlights, fine grain that grows in dark scenes. Photos and video 480×640, video 18 fps.
-- **CX70** - early camera-phone CMOS: horizontal smear, grey highlights, bloom. Photos and video 480×640, video 18 fps.
+Two filters, both rendered with WebGL. Photos are 480×640; videos are 360×480 (360p) at 12 fps.
 
-Press the green call key (or tap the bottom of the viewfinder) to switch filters. DREAMY and CX70 render with WebGL.
+- **DREAMY** - soft focus, blue-violet halo around highlights, fine grain that grows in dark scenes.
+- **CX70** - early camera-phone CMOS: horizontal smear, grey highlights, bloom.
 
-DREAMY and CX70 need `dcf-luts.js` next to `index.html`. While it downloads, the label reads `< DREAMY LOADING >` and the plain picture is shown. If the label switches back to DEFAULT with the message **FILTER FILE MISSING**, the file is not on the server (or an old copy is cached): upload it again and change `VERSION` in `sw.js`.
+Press the green call key (or tap the bottom of the viewfinder) to switch filters.
+
+DREAMY and CX70 need `dcf-luts.js` next to `index.html`. While it downloads, the label reads `< DREAMY LOADING >` and a plain picture is shown. If the message **FILTER FILE MISSING** appears, the file is not on the server (or an old copy is cached): upload it again and change `VERSION` in `sw.js`. **FILTER NEEDS WEBGL** means the browser has WebGL turned off; the camera then takes plain, unfiltered pictures.
 
 ## Publish with GitHub Pages
 

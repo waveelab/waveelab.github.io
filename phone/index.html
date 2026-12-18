@@ -3696,7 +3696,7 @@ return { render, preload, FILTERS, W, H, get canvas(){ return GLR.canvas; }, get
   get error(){ return ok === false ? 'FILTER NEEDS WEBGL' : (ok === null && lutState === 'failed' && lutTries >= 3) ? 'FILTER FILE MISSING' : ''; } };
 })();
 /* =====================================================================
-   Camera：DEFAULT（照片 1200x1600、视频 240x320 12fps）/ DREAMY、CX70（照片与视频 480x640、视频 18fps）/ 前后摄 / 闪光灯
+   Camera：只有 DREAMY、CX70 两个滤镜（照片 480x640；视频统一 360x480 即 360p、12fps）/ 前后摄 / 闪光灯
    ===================================================================== */
 const Camera=(()=>{
   const api={id:'camera',title:'Camera',surface:'2d',kind:'tool'};
@@ -3712,11 +3712,11 @@ const Camera=(()=>{
   // 0.3MP 手机相机的调色：抬黑、提亮、轻微偏冷、颗粒；返回同时生成高光层用于蓝色泛光
   // ===== 画质引擎：按 retroeditor 着色器的算法与参数在 CPU 上复现 =====
   // 所有模式共用可调「Film Exposure」（±2EV，默认 0 = 正常曝光）
-  const FXS=['DEFAULT','DREAMY','CX70'];let fx=0,ev=0;
-  const GLF={DREAMY:0,CX70:1},isGL=()=>FXS[fx]!=='DEFAULT';let recFps=12,viewT=0;const [vcache,vcacheg]=mkGPU(240,320),[feed,feedg]=mkGPU(DCF.W*2,DCF.H*2);
+  const FXS=['DREAMY','CX70'];let fx=0,ev=0;
+  const GLF={DREAMY:0,CX70:1},VID=[360,480],VFPS=12;let viewT=0,errShown='';const [vcache,vcacheg]=mkGPU(240,320),[feed,feedg]=mkGPU(DCF.W*2,DCF.H*2);
   const GR=.02;  // 所有非 FILM 滤镜共用：FILM 颗粒的 10%，极细极薄
   const P={
-    DEFAULT:{glow:.12,glowBlur:.08,sharp:.2,lofi:.25,nLuma:.08,nChroma:.08,bloomInt:.08,bloomRad:.08,bloomThresh:.08,sat:.3}
+    PLAIN:{glow:.12,glowBlur:.08,sharp:.2,lofi:.25,nLuma:.08,nChroma:.08,bloomInt:.08,bloomRad:.08,bloomThresh:.08,sat:.3}
   };
 
 
@@ -3733,7 +3733,7 @@ const Camera=(()=>{
   // safeBlur：8 点环形平均（与原文件一致），大半径时从预模糊图取样避免锯齿
   function ringAt(src,w,h,x,y,rad,out,sc){let r=0,g=0,b=0;for(let k=0;k<8;k++){const X=ci(Math.round(x+RING[k][0]*rad),0,w-1),Y=ci(Math.round(y+RING[k][1]*rad),0,h-1),q=(Y*w+X)*4;r+=src[q];g+=src[q+1];b+=src[q+2];}out[0]=r/8*sc;out[1]=g/8*sc;out[2]=b/8*sc;}
   function proc(src,sx,sy,sw,sh,w,h,mirror,boost,kind){
-    const b=B(w,h),g=b.g,n=w*h,{R,G,L}=b,F=FXS[fx],p=P[F]||P.DEFAULT,u=w/1000;  // DREAMY/CX70 暂时走不了 WebGL 时用 DEFAULT 参数顶上
+    const b=B(w,h),g=b.g,n=w*h,{R,G,L}=b,p=P.PLAIN,u=w/1000;  // 只在 DREAMY/CX70 暂时走不了 WebGL 时用：普通画面顶上
     g.save();if(mirror){g.translate(w,0);g.scale(-1,1);}g.imageSmoothingEnabled=true;g.drawImage(src,sx,sy,sw,sh,0,0,w,h);g.restore();
     const img=g.getImageData(0,0,w,h),a=img.data,raw=new Uint8ClampedArray(a);
     const needBig=p.iblur||p.bloomInt||p.hal||p.glow,bigR=Math.max(p.iblur?Math.max(2,24*p.iblur):0,(p.bloomInt||p.hal)?10+50*Math.max(p.bloomRad||.4,p.hal||0):0,p.glow?4+56*(p.glowBlur||.5):0)*u;
@@ -3770,9 +3770,9 @@ const Camera=(()=>{
     if(p.dust){const k2=n*.00004*p.dust*4;for(let j=0;j<k2;j++){const q=Math.floor(Math.random()*n)*4,v=Math.random()<.5?25:240;a[q]=a[q+1]=a[q+2]=v;}}
     g.putImageData(img,0,0);return b.c;
   }
-  const WR={photo:{DEFAULT:[900,1200]},video:[240,320],view:[120,160]};
+  const WR={photo:[480,640],video:VID,view:[120,160]};
   // DREAMY/CX70：先把取景区域（已含 3:4 裁切和变焦）画进一张普通 2D 画布，再交给 WebGL。
-  // iOS Safari 把 getUserMedia 的 <video> 直接传进 WebGL 不可靠（黑帧、方向不对），而 2D drawImage 正是 DEFAULT 在用、一直正常的路径
+  // iOS Safari 把 getUserMedia 的 <video> 直接传进 WebGL 不可靠（黑帧、方向不对），而 2D drawImage 一直正常
   function glShoot(kind,src,sx,sy,sw,sh,dst,dg,mirror,boost){
     if(!DCF.ok)return false;
     const fw=Math.max(1,Math.min(DCF.W*2,Math.round(sw))),fh=Math.round(fw*4/3);
@@ -3781,16 +3781,14 @@ const Camera=(()=>{
     if(!DCF.render(feed,fw,fh,{fi:GLF[FXS[fx]],mirror,zoom:1,expo:Math.pow(2,ev)*(boost||1),still:kind==='photo'}))return false;
     dg.imageSmoothingEnabled=true;dg.drawImage(DCF.canvas,0,0,dst.width,dst.height);return true;}
   function shoot(kind,src,sx,sy,sw,sh,dst,dg,mirror,boost){
-    if(isGL()){
-      if(glShoot(kind,src,sx,sy,sw,sh,dst,dg,mirror,boost))return;
-      const er=DCF.error;
-      if(er){fx=0;flash(er,'bad');}
-      else if(kind==='photo')flash('LOADING FILTER...','bad');
-      // 色表还在下载：这一帧先用 DEFAULT 画面顶上，不再黑屏、不再抛异常
-    }
-    const F=FXS[fx],[w,h]=kind==='photo'?(WR.photo[F]||WR.photo.DEFAULT):WR[kind],c=proc(src,sx,sy,sw,sh,w,h,mirror,boost,kind);
+    if(glShoot(kind,src,sx,sy,sw,sh,dst,dg,mirror,boost)){errShown='';return;}
+    // 色表还在下载 / 滤镜不可用：这一帧先用普通画面顶上，不黑屏；错误提示只弹一次
+    const er=DCF.error;
+    if(er){if(errShown!==er){errShown=er;flash(er,'bad');}}
+    else if(kind==='photo')flash('LOADING FILTER...','bad');
+    const [w,h]=WR[kind],c=proc(src,sx,sy,sw,sh,w,h,mirror,boost,kind);
     dg.imageSmoothingEnabled=true;dg.drawImage(c,0,0,dst.width,dst.height);}
-  function nextFx(){fx=(fx+1)%FXS.length;if(isGL())DCF.preload(true);SFX.key();flash(FXS[fx]);}
+  function nextFx(){fx=(fx+1)%FXS.length;DCF.preload(true);errShown='';SFX.key();flash(FXS[fx]);}
   function setEV(d){const nv=clamp(Math.round((ev+d)*3)/3,-2,2);if(nv===ev){SFX.err();return;}ev=nv;SFX.key();}
   const evTxt=()=>'EV '+(ev>0?'+':ev<0?'-':'±')+Math.abs(ev).toFixed(1);
   function micMode(on){window.__micMode=on;try{if(navigator.audioSession)navigator.audioSession.type=on?'play-and-record':'ambient';}catch(e){}}
@@ -3817,15 +3815,15 @@ const Camera=(()=>{
   const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   function shutter(){tone(1800,.03,{vol:.05});tone(900,.06,{delay:.04,vol:.05,type:'triangle'});flashT=1;buzz(30);}
   async function takePhoto(){
-    if(busy)return;if(isGL()&&DCF.loading){flash('LOADING FILTER...','bad');return;}const vw=camV.videoWidth,vh=camV.videoHeight;if(!vw)return;busy=true;
+    if(busy)return;if(DCF.loading){flash('LOADING FILTER...','bad');return;}const vw=camV.videoWidth,vh=camV.videoHeight;if(!vw)return;busy=true;
     try{
       let boost=1;
       if(flashOn){if(!(await setTorch(true))){whiteT=1;boost=1.35;await sleep(160);}else await sleep(350);}
       shutter();
-      const [out,og]=isGL()?mk(DCF.W,DCF.H):mk(1200,1600);
+      const [out,og]=mk(DCF.W,DCF.H);
       const [sx,sy,sw,sh]=crop(vw,vh,3,4);shoot('photo',camV,sx,sy,sw,sh,out,og,facing==='user',boost);
       if(flashOn)setTorch(false);
-      photoBlob=await new Promise(r=>out.toBlob(r,'image/jpeg',{DEFAULT:.9,DREAMY:.92,CX70:.85}[FXS[fx]]));
+      photoBlob=await new Promise(r=>out.toBlob(r,'image/jpeg',{DREAMY:.92,CX70:.85}[FXS[fx]]));
       if(photoImg&&photoImg.src){try{URL.revokeObjectURL(photoImg.src);}catch(e){}}
       photoImg=new Image();photoImg.src=URL.createObjectURL(photoBlob);
       phase='photoPreview';App.refresh();
@@ -3839,11 +3837,10 @@ const Camera=(()=>{
     const own=stream&&stream.getAudioTracks().length?stream:null;audioStream=null;
     if(!own){try{audioStream=await navigator.mediaDevices.getUserMedia({audio:true});}catch(e){audioStream=null;flash('NO MIC ACCESS','bad');}}
     if(flashOn)await setTorch(true);
-    if(isGL()&&!DCF.ok){const er=DCF.error;if(er){fx=0;flash(er,'bad');}}
-    recFps=isGL()?18:12;vc.width=isGL()?DCF.W:240;vc.height=isGL()?DCF.H:320;
-    const s=vc.captureStream(recFps),asrc=own||audioStream;if(asrc&&asrc.getAudioTracks().length){asrc.getAudioTracks().forEach(t=>t.enabled=true);const at=micTrack(asrc);if(at)s.addTrack(at);}else flash('NO MIC ACCESS','bad');
+    vc.width=VID[0];vc.height=VID[1];
+    const s=vc.captureStream(VFPS),asrc=own||audioStream;if(asrc&&asrc.getAudioTracks().length){asrc.getAudioTracks().forEach(t=>t.enabled=true);const at=micTrack(asrc);if(at)s.addTrack(at);}else flash('NO MIC ACCESS','bad');
     mime=pickMime();chunks=[];
-    try{rec=new MediaRecorder(s,mime?{mimeType:mime,videoBitsPerSecond:isGL()?1500000:700000,audioBitsPerSecond:96000}:{});}catch(e){rec=new MediaRecorder(s);}
+    try{rec=new MediaRecorder(s,mime?{mimeType:mime,videoBitsPerSecond:900000,audioBitsPerSecond:96000}:{});}catch(e){rec=new MediaRecorder(s);}
     rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data);};
     rec.onstop=()=>{const type=(rec.mimeType||mime||'video/webm').split(';')[0];videoBlob=new Blob(chunks,{type});
       if(videoURL)URL.revokeObjectURL(videoURL);videoURL=URL.createObjectURL(videoBlob);pv.src=videoURL;pv.style.display='block';pv.play().catch(()=>{});
@@ -3865,7 +3862,7 @@ const Camera=(()=>{
   api.update=dt=>{
     if(flashT>0)flashT-=dt*3;if(whiteT>0)whiteT-=dt*2.5;
     if(phase==='rec'){recT+=dt;frameAcc+=dt;
-      if(frameAcc>=1/recFps){frameAcc=Math.min(frameAcc-1/recFps,1/recFps);const vw=camV.videoWidth,vh=camV.videoHeight;
+      if(frameAcc>=1/VFPS){frameAcc=Math.min(frameAcc-1/VFPS,1/VFPS);const vw=camV.videoWidth,vh=camV.videoHeight;
         if(vw){const [sx,sy,sw,sh]=crop(vw,vh,3,4);shoot('video',camV,sx,sy,sw,sh,vc,vcg,facing==='user',flashOn&&!torchOK?1.25:1);}}}
   };
   api.key=k=>{
@@ -3901,17 +3898,16 @@ const Camera=(()=>{
       const vw=camV.videoWidth,vh=camV.videoHeight;
       if(vw){
         if(phase==='rec'){ctx.imageSmoothingEnabled=true;ctx.drawImage(vc,0,0,240,320);ctx.imageSmoothingEnabled=false;}
-        else if(isGL()){const now=performance.now();if(now-viewT>=1000/18||!viewT){viewT=now;const [sx,sy,sw,sh]=crop(vw,vh,3,4);shoot('view',camV,sx,sy,sw,sh,vcache,vcacheg,facing==='user',flashOn&&!torchOK?1.2:1);}
+        else{const now=performance.now();if(now-viewT>=1000/18||!viewT){viewT=now;const [sx,sy,sw,sh]=crop(vw,vh,3,4);shoot('view',camV,sx,sy,sw,sh,vcache,vcacheg,facing==='user',flashOn&&!torchOK?1.2:1);}
           ctx.imageSmoothingEnabled=true;ctx.drawImage(vcache,0,0,240,320);ctx.imageSmoothingEnabled=false;}
-        else{const [sx,sy,sw,sh]=crop(vw,vh,3,4);shoot('view',camV,sx,sy,sw,sh,c2,ctx,facing==='user',flashOn&&!torchOK?1.2:1);ctx.imageSmoothingEnabled=false;}
       }else ptext('OPENING CAMERA...',120,160,12,'#fff','center');
       FR(0,16,240,30,'rgba(0,0,0,.5)');
       icon(10,24,'flip');ptext(facing==='user'?'FRONT':'MAIN',28,34,8,'#dfe6f5');
-      ptext(mode==='photo'?(isGL()?'< PHOTO 480x640 >':'< PHOTO 2MP >'):(isGL()?'< VIDEO 480P 18FPS >':'< VIDEO 240P 12FPS >'),120,34,8,'#fff','center');
+      ptext(mode==='photo'?'< PHOTO 480x640 >':'< VIDEO 360P 12FPS >',120,34,8,'#fff','center');
       icon(200,22,'flash',flashOn);ptext(flashOn?'ON':'OFF',232,34,8,flashOn?'#ffe85a':'#8a90a0','right');
       const c='rgba(255,255,255,.75)';[[18,60],[206,60],[18,280],[206,280]].forEach(([x,y],i)=>{FR(x,y,16,1,c);FR(i%2?x+15:x,i<2?y:y-15,1,16,c);});
       FR(114,168,12,1,c);FR(120,162,1,13,c);
-      if(phase==='view'){FR(60,282,120,14,'rgba(0,0,0,.55)');ptext('< '+FXS[fx]+(isGL()&&DCF.loading?' LOADING':'')+' >',120,292,8,'#ffe85a','center');}
+      if(phase==='view'){FR(60,282,120,14,'rgba(0,0,0,.55)');ptext('< '+FXS[fx]+(DCF.loading?' LOADING':'')+' >',120,292,8,'#ffe85a','center');}
       // 曝光刻度（右侧）：+2EV 在上，-2EV 在下
       FR(216,66,18,188,'rgba(0,0,0,.45)');ptext('+',225,78,8,'#fff','center');ptext('-',225,250,8,'#fff','center');
       for(let k=-6;k<=6;k++){const yy=160-k*12;FR(k%3?222:219,yy,k%3?6:12,1,k?'rgba(255,255,255,.55)':'#fff');}
@@ -3922,9 +3918,9 @@ const Camera=(()=>{
       if(phase==='rec'){if(Math.floor(time*2)%2)pball(18,62,4,'#ff2a2a');const s=Math.floor(recT);ptext('REC '+String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0'),28,66,8,'#ff5a5a','left',null,'#000');}
     }else if(phase==='photoPreview'&&photoImg){
       ctx.imageSmoothingEnabled=true;if(photoImg.complete)ctx.drawImage(photoImg,0,0,240,320);ctx.imageSmoothingEnabled=false;
-      FR(0,16,240,18,'rgba(0,0,0,.5)');ptext(isGL()?'PREVIEW 480x640 '+FXS[fx]:'PREVIEW 1200x1600 2MP',120,29,8,'#fff','center');
+      FR(0,16,240,18,'rgba(0,0,0,.5)');ptext('PREVIEW 480x640 '+FXS[fx],120,29,8,'#fff','center');
     }else if(phase==='videoPreview'){
-      FR(0,16,240,18,'rgba(0,0,0,.5)');ptext('VIDEO '+vc.width+'x'+vc.height+' '+recFps+'FPS',120,29,8,'#fff','center');
+      FR(0,16,240,18,'rgba(0,0,0,.5)');ptext('VIDEO '+vc.width+'x'+vc.height+' '+VFPS+'FPS',120,29,8,'#fff','center');
     }else if(phase==='error'){
       ptext('CAMERA',120,110,16,'#fff','center');
       [err,'Open this page in Safari','or add it to the Home Screen.'].forEach((l,i)=>ptext(l,120,150+i*16,8,'#c8d4ff','center'));
@@ -4194,7 +4190,7 @@ function settingsMenu(){
       html:'<p>1. Open this page in Safari.</p><p>2. Tap the <b>Share</b> button.</p><p>3. Choose <b>Add to Home Screen</b>.</p><p>Launch it from the icon for a full-screen phone.</p>'})});
     a.push({label:'Key guide',act:()=>push({type:'text',title:'Key guide',html:
       '<p><b>Standby</b> - OK opens the menu. Left soft key opens the Camera, right soft key opens Paint.</p><p><b>OK / Call / Left soft</b> - select or confirm.</p><p><b>Right soft</b> - back. Pauses games.</p><p><b>Red end key</b> - exit the current app. In menus it returns to standby.</p><p><b>Music keys</b> - left, pause, right.</p><p>Every game also works by touch: tap, swipe or drag.</p>'})});
-    a.push({label:'About',act:()=>push({type:'text',title:'About',html:'<p style="font-size:calc(var(--u)*56);text-align:center;line-height:1.1;margin:0">🍍</p><p style="text-align:center"><b>WAV PHONE</b><br>by waveelab</p><p>A 240x320 pocket phone with a 2MP camera, Paint and seven games.</p><p>No high scores are stored. Each game ends with a rating card.</p>'})});
+    a.push({label:'About',act:()=>push({type:'text',title:'About',html:'<p style="font-size:calc(var(--u)*56);text-align:center;line-height:1.1;margin:0">🍍</p><p style="text-align:center"><b>WAV PHONE</b><br>by waveelab</p><p>A 240x320 pocket phone with a retro camera, Paint and seven games.</p><p>No high scores are stored. Each game ends with a rating card.</p>'})});
     return a;}};
 }
 function openMenuItem(i){const id=MENU[i][0];S.menuSel=i;saveS();
