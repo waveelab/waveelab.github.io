@@ -104,7 +104,7 @@ button:focus-visible,.sk:focus-visible{outline:2px solid var(--orange);outline-o
 #gal .cell span{position:absolute;right:3px;bottom:3px;font-size:11px;background:rgba(0,0,0,.6);padding:2px 3px 3px}
 #gal .empty{padding:28px 14px;font-family:var(--sys);font-size:14px;line-height:1.6;color:#c9d6ee}
 #menu ul{list-style:none;margin:0;padding:0}
-#menu li button{display:flex;width:100%;align-items:center;gap:9px;padding:0 10px;height:calc(var(--vf) * 4 / 3 / 8.4);
+#menu li button{display:flex;width:100%;align-items:center;gap:9px;padding:0 10px;height:calc(var(--vf) * 4 / 3 / 9.4);
   border-bottom:1px solid rgba(255,255,255,.08);font-family:var(--pix);font-size:15px;text-align:left;color:#e6eefc}
 #menu li button .n{font-family:var(--pix);color:#7f9cc9;width:12px}
 #menu li button .v{margin-left:auto;font-size:13px;color:#9fb6da}
@@ -165,6 +165,10 @@ button:focus-visible,.sk:focus-visible{outline:2px solid var(--orange);outline-o
 .k-l{grid-column:1;grid-row:1}.k-r{grid-column:3;grid-row:1}
 .k-g{grid-column:1;grid-row:2}.k-e{grid-column:3;grid-row:2}
 .row3,.row4{grid-column:1/4;display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.row3{grid-template-columns:repeat(4,1fr);gap:8px}
+.row3 .key{gap:4px}
+#kFlash svg{fill:#9aa0a7}
+#kFlash.lit svg{fill:var(--orange)}
 .row3{grid-row:3}.row4{grid-row:4}
 .row3 .key,.row4 .key{border-radius:8px;gap:6px;font-size:12px}
 .row3 .key .num,.row4 .key .num{font-size:13px}
@@ -176,6 +180,15 @@ button:focus-visible,.sk:focus-visible{outline:2px solid var(--orange);outline-o
 .zbar i{display:block;position:relative;width:86px;height:7px;border:1px solid #fff;background:rgba(0,0,0,.35);box-shadow:0 1px 1px rgba(0,0,0,.6)}
 .zbar i b{position:absolute;left:0;top:0;bottom:0;width:0;background:#fff}
 #about{overflow-y:auto;-webkit-overflow-scrolling:touch}
+#menu{overflow-y:auto;-webkit-overflow-scrolling:touch}
+.hl{display:flex;align-items:center;gap:6px}
+.fli{display:none;align-items:center;gap:3px;background:rgba(0,0,0,.45);padding:3px 5px 4px;border-radius:2px}
+.fli.on{display:flex}
+.fli svg{fill:#fff;display:block}
+.fli.lit svg{fill:var(--orange)}
+/* full-screen white light used as a flash for the front camera */
+#sflash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:100;transition:opacity .25s}
+#sflash.on{opacity:1;transition:opacity .06s}
 .hide{position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none;z-index:-1}
 @media (prefers-reduced-motion:reduce){ .flash.go{animation-duration:.08s} .rec b{animation:none} }
 </style>
@@ -194,7 +207,7 @@ button:focus-visible,.sk:focus-visible{outline:2px solid var(--orange);outline-o
       <div class="vf" id="vf">
         <canvas id="gl" width="480" height="640"></canvas>
         <div class="corners" id="corners"><i></i><i></i><i></i><i></i></div>
-        <div class="hud t"><span class="rec" id="rec"><b></b><span id="rect">00:00</span></span><span id="hudR"></span></div>
+        <div class="hud t"><span class="hl"><span class="rec" id="rec"><b></b><span id="rect">00:00</span></span><span class="fli" id="hudF"><svg width="8" height="11" viewBox="0 0 10 14" aria-hidden="true"><path d="M6 0 0 8h4l-1 6 6-8H5z"/></svg><span id="hudFt"></span></span></span><span id="hudR"></span></div>
         <div class="zbar" id="zbar"><span>W</span><i><b id="zfill"></b></i><span>T</span></div>
         <div class="hud bot"><span id="hudL">480x640</span><span id="hudB"></span></div>
         <div class="progress" id="prog"><i id="progi"></i></div>
@@ -232,9 +245,11 @@ button:focus-visible,.sk:focus-visible{outline:2px solid var(--orange);outline-o
       <button class="key" id="kFlip" aria-label="Flip camera"><span class="num">1</span><small>Flip</small></button>
       <button class="key" id="kFit" aria-label="Crop or fit"><span class="num">2</span><small id="kFitL">Crop</small></button>
       <button class="key" id="kMenu" aria-label="Menu"><span class="num">3</span><small>Menu</small></button>
+      <button class="key" id="kFlash" aria-label="Flash"><span class="num">4</span><svg width="9" height="13" viewBox="0 0 10 14" aria-hidden="true"><path d="M6 0 0 8h4l-1 6 6-8H5z"/></svg><small id="kFlashL">Off</small></button>
     </div>
   </div>
 </main>
+<div id="sflash"></div>
 <video id="cam" class="hide" playsinline muted autoplay></video>
 <input type="file" id="file" accept="image/*,video/*" multiple class="hide" tabindex="-1">
 
@@ -552,6 +567,8 @@ const S = {
   camOK:false, camStream:null, recording:false, rec:null, recStart:0,
   items:[], cur:null, gain:1, menuSel:0, back:null, job:null,
   res:store.get('res','hi') === 'lo' ? 'lo' : 'hi',
+  flash:['off','auto','on'].includes(store.get('flash','off')) ? store.get('flash','off') : 'off',
+  torchOK:false, torchOn:false, photoTorch:false, recLight:false, shooting:false,
   evStep:Math.max(-6, Math.min(6, store.get('ev',0) | 0))   /* exposure in 1/3 EV steps, ±2 EV */
 };
 const cam = $('cam');
@@ -609,12 +626,84 @@ async function startCamera(){
   S.camStream = s; cam.srcObject = s; cam.muted = true;
   await cam.play().catch(() => {});
   if(my !== camToken) return;
-  S.camOK = true; layer('nocam', false); render();
+  S.camOK = true; layer('nocam', false);
+  checkTorch(); render();
+  /* some Android devices only report the torch once frames are flowing */
+  setTimeout(() => { if(my === camToken && S.camOK && !S.torchOK){ checkTorch(); render(); } }, 700);
   const tr = s.getVideoTracks()[0];
   tr.addEventListener('ended', () => { if(my === camToken && !document.hidden){ S.camOK = false; startCamera(); } });
 }
 function camFail(msg){ S.camOK = false; $('nocamMsg').textContent = msg; if(S.state === 'camera') layer('nocam', true); render(); }
-function stopCamera(){ if(S.camStream){ S.camStream.getTracks().forEach(t => t.stop()); S.camStream = null; } S.camOK = false; }
+function stopCamera(){ if(S.camStream){ S.camStream.getTracks().forEach(t => t.stop()); S.camStream = null; } S.camOK = false; S.torchOK = false; S.torchOn = false; }
+
+/* ---------------- flash ----------------
+   Uses the camera's torch (the LED) where the browser exposes it: Chrome on Android,
+   Safari on iOS 17.4+. Photo: the light comes on, the camera settles its exposure,
+   then the frame is taken. Video: On = steady video light, Auto = lit at Rec if dark.
+   No torch on the front camera -> the whole screen turns white as a fill light. */
+const FLASH_MODES = ['off', 'auto', 'on'];
+const FLASH_LABEL = { off:'Off', auto:'Auto', on:'On' };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function camTrack(){ return S.camStream ? S.camStream.getVideoTracks()[0] : null; }
+function checkTorch(){
+  const tr = camTrack(); let ok = false;
+  try{ const c = tr && tr.getCapabilities ? tr.getCapabilities() : null; ok = !!(c && c.torch); }catch(e){}
+  S.torchOK = ok; if(!ok) S.torchOn = false;
+}
+function wantTorch(){
+  if(!S.camOK || document.hidden) return false;
+  if(S.photoTorch) return true;
+  if(S.state !== 'camera' || S.mode !== 'video') return false;
+  return S.flash === 'on' || (S.recording && S.recLight);
+}
+let torchChain = Promise.resolve();
+function syncTorch(){
+  torchChain = torchChain.then(async () => {
+    if(!S.torchOK) return;
+    const w = wantTorch(); if(w === S.torchOn) return;
+    const tr = camTrack(); if(!tr || tr.readyState !== 'live') return;
+    /* the state is tracked here: iOS 18 getSettings() reports a stale torch value */
+    try{ await tr.applyConstraints({ advanced:[{ torch:w }] }); S.torchOn = w; }
+    catch(e){ try{ await tr.applyConstraints({ torch:w }); S.torchOn = w; }catch(e2){ S.torchOK = false; S.torchOn = false; } }
+    flashUI();
+  }).catch(() => {});
+  return torchChain;
+}
+/* log-average brightness of the live frame (before any torch), for Auto */
+function sceneLum(){
+  if(!S.camOK || cam.readyState < 2) return 1;
+  const [sw, sh] = sourceSize(cam); if(!sw || !sh) return 1;
+  if(!GLR.upload(cam)) return 1;
+  GLR.prep({ srcW:sw, srcH:sh, fit:S.fit });
+  return GLR.stats();
+}
+function isDark(){ return sceneLum() < 0.2; }
+function screenFlash(on){ $('sflash').classList.toggle('on', on); }
+function freshFrame(){
+  return new Promise(res => {
+    if(cam.requestVideoFrameCallback){ let done = false; cam.requestVideoFrameCallback(() => { done = true; res(); }); setTimeout(() => { if(!done) res(); }, 120); }
+    else setTimeout(res, 60);
+  });
+}
+function cycleFlash(){
+  if(S.recording) return;
+  S.flash = FLASH_MODES[(FLASH_MODES.indexOf(S.flash) + 1) % FLASH_MODES.length]; store.set('flash', S.flash);
+  const name = 'Flash ' + FLASH_LABEL[S.flash];
+  if(S.flash !== 'off' && S.camOK && !S.torchOK){
+    if(S.facing === 'user') toast(S.mode === 'photo' ? name + ': screen light' : name + ': no light on this camera', true);
+    else toast(name + ': this browser can\'t control the light', true);
+  } else if(S.state === 'camera') toast(name);
+  render();
+}
+function flashUI(){
+  const camView = S.state === 'camera';
+  const f = $('hudF');
+  f.classList.toggle('on', camView && (S.flash !== 'off' || S.torchOn));
+  f.classList.toggle('lit', S.torchOn);
+  $('hudFt').textContent = S.flash === 'auto' ? 'A' : '';
+  $('kFlashL').textContent = FLASH_LABEL[S.flash];
+  $('kFlash').classList.toggle('lit', S.flash !== 'off');
+}
 function micTracks(){ return S.camStream ? S.camStream.getAudioTracks().filter(t => t.readyState === 'live') : []; }
 
 /* ---------------- rendering ---------------- */
@@ -797,16 +886,17 @@ function makeRecorder(audioTracks, onDone){
 }
 async function startRecording(){
   if(!S.camOK) return;
+  S.recLight = S.flash === 'auto' && S.torchOK && isDark();
   copyOut();
   const poster = await canvasToBlob(outCanvas, 'image/jpeg', 0.8).catch(() => null);
   const startedAt = Date.now(), f = FILTERS[S.filter];
   const r = makeRecorder(micTracks(), async blob => {
-    S.recording = false; uiRec(false);
+    S.recording = false; S.recLight = false; uiRec(false);
     const dur = (Date.now() - startedAt) / 1000;
     const it = await addItem({ kind:'video', blob, poster, ts:startedAt, filter:f.name, dur });
     openPreview(it, 'camera');
   });
-  if(!r) return;
+  if(!r){ S.recLight = false; return; }
   S.rec = r; S.recording = true; S.recStart = performance.now(); uiRec(true);
   r.start(1000); reqFrame();
 }
@@ -815,9 +905,27 @@ function uiRec(on){ $('rec').classList.toggle('on', on); $('led').classList.togg
 
 /* ---------------- capture ---------------- */
 async function takePhoto(){
-  if(!S.camOK || cam.readyState < 2) return;
-  shutterSound(); const fl = $('flash'); fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go');
-  renderFrame(cam, { mirror:S.facing === 'user', still:true, live:true }); copyOut();
+  if(!S.camOK || cam.readyState < 2 || S.shooting) return;
+  S.shooting = true;
+  const fire = S.flash === 'on' || (S.flash === 'auto' && isDark());
+  let lit = false, scr = false;
+  try{
+    if(fire && S.torchOK){
+      S.photoTorch = true; await syncTorch(); lit = S.torchOn;
+      if(lit) await sleep(650);          /* let auto-exposure / white balance settle under the light */
+    } else if(fire && S.facing === 'user'){
+      screenFlash(true); scr = true; await sleep(380);
+    }
+    if(lit || scr) await freshFrame();
+    if(!S.camOK || cam.readyState < 2) return;
+    shutterSound(); const fl = $('flash'); fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go');
+    renderFrame(cam, { mirror:S.facing === 'user', still:true, live:true }); copyOut();
+  } finally {
+    S.shooting = false;
+    if(S.photoTorch){ S.photoTorch = false; syncTorch(); }
+    if(scr) screenFlash(false);
+  }
+  if(!S.camOK) return;
   const f = FILTERS[S.filter];
   const blob = await canvasToBlob(outCanvas, 'image/jpeg', f.jpegQ);
   const it = await addItem({ kind:'photo', blob, ts:Date.now(), filter:f.name });
@@ -1028,6 +1136,7 @@ const MENU = [
   { label:'Import photos / videos', act:() => pickFiles() },
   { label:'Album', act:() => openGallery() },
   { label:'Flip camera', act:() => { flip(); setState('camera'); } },
+  { label:'Flash', val:() => FLASH_LABEL[S.flash], act:() => { cycleFlash(); buildMenu(); } },
   { label:'Framing', val:() => S.fit === 'cover' ? 'Crop' : 'Fit', act:() => { toggleFit(); buildMenu(); } },
   { label:'Size', val:() => RES[S.res].label + ' ' + RES[S.res].fps + 'fps', act:() => { setRes(S.res === 'hi' ? 'lo' : 'hi'); buildMenu(); } },
   { label:'Exposure', val:() => 'EV ' + evStr().trim(), act:() => { S.evStep = 0; store.set('ev', 0); toast('EV 0.0', true); buildMenu(); render(); } },
@@ -1052,6 +1161,7 @@ function openAbout(){
   <p>Size: <b>480p</b> (480×640, video 18 fps) or <b>240p</b> (240×320, video 12 fps). Switch in Menu → Size.</p>
   <p>Zoom: hold <b>T</b> (top of the big key) to zoom in and <b>W</b> (bottom) to zoom out, up to 4×. Works while recording. The picture sways and settles like an old camcorder when the zoom starts and stops.</p>
   <p>Exposure: press <b>EV−</b> (left of the big key) for darker and <b>EV+</b> (right) for brighter, in 1/3 steps up to ±2 EV. Menu → Exposure sets it back to 0.</p>
+  <p>Flash: key <b>4</b> switches <b>Off → Auto → On</b>. For photos the camera light comes on for a moment before the shot. In Video mode, On keeps the light on, and Auto turns it on when you start recording in the dark. The front camera has no light, so it turns the whole screen white instead (photos only). Some browsers can't control the light.</p>
   <p>To save to Photos, tap <b>Save</b>. On iPhone the share sheet opens: choose <b>Save Image</b> or <b>Save Video</b>. Other devices download the file.</p>
   <p>Everything you shoot also stays in the Album on this page until you clear site data.</p></div>`;
   setState('about');
@@ -1121,6 +1231,8 @@ function render(){
   if(S.state !== 'importReady' && S.state !== 'processing' && S.state !== 'camera') $('hudB').textContent = '';
   $('kFitL').textContent = S.fit === 'cover' ? 'Crop' : 'Fit';
   $('corners').style.display = (S.state === 'camera' && S.camOK) ? '' : 'none';
+  flashUI();
+  if(S.torchOK && wantTorch() !== S.torchOn) syncTorch();
 }
 function soft(i){ actx(); const k = SK[i]; if(k && k.f) k.f(); }
 
@@ -1137,6 +1249,7 @@ $('kGallery').onclick = () => { if(blocked()) return; S.state === 'gallery' ? se
 $('kFlip').onclick = () => { if(S.state === 'camera') flip(); };
 $('kFit').onclick = () => { if(!S.recording && S.state !== 'processing') toggleFit(); };
 $('kMenu').onclick = () => { if(blocked()) return; S.state === 'menu' ? setState('camera') : openMenu(); };
+$('kFlash').onclick = () => { if(S.state === 'camera' || S.state === 'menu') { cycleFlash(); if(S.state === 'menu') buildMenu(); } };
 $('file').addEventListener('change', e => handleFiles(e.target.files));
 /* swipe on the viewfinder to change filter */
 (() => {
@@ -1159,9 +1272,10 @@ document.addEventListener('keydown', e => {
   else if(k === 'ArrowDown'){ e.preventDefault(); zoomPress(-1); }
   else if(k === 'Escape') soft(2);
   else if(k === 'v' || k === 'V') toggleMode();
+  else if(k === 'l' || k === 'L') $('kFlash').click();
   else if(k === '-' || k === '_') stepEV(-1);
   else if(k === '=' || k === '+') stepEV(1);
-  else { const map = { '1':'kFlip', '2':'kFit', '3':'kMenu' }; if(map[k]) $(map[k]).click(); }
+  else { const map = { '1':'kFlip', '2':'kFit', '3':'kMenu', '4':'kFlash' }; if(map[k]) $(map[k]).click(); }
 });
 document.addEventListener('keyup', e => {
   if(e.key === 'ArrowUp') zoomRelease(1);
@@ -1173,6 +1287,7 @@ document.addEventListener('visibilitychange', () => {
     Z.dir = 0;
     if(S.recording) stopRecording();
     if(S.state === 'processing') cancelJob();
+    screenFlash(false);
     stopCamera();
   } else {
     startCamera();
