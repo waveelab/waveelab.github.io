@@ -557,7 +557,8 @@ const DB = (() => {
   function all(){ return new Promise(res => { if(!db) return res([]); try{ const r = tx('readonly').getAll(); r.onsuccess = () => res(r.result || []); r.onerror = () => res([]); }catch(e){ res([]); } }); }
   function put(it){ return new Promise(res => { if(!db) return res(false); try{ const r = tx('readwrite').put(it); r.onsuccess = () => res(true); r.onerror = () => res(false); }catch(e){ res(false); } }); }
   function del(id){ return new Promise(res => { if(!db) return res(false); try{ const r = tx('readwrite').delete(id); r.onsuccess = () => res(true); r.onerror = () => res(false); }catch(e){ res(false); } }); }
-  return { open, all, put, del };
+  function clear(){ return new Promise(res => { if(!db) return res(true); try{ const r = tx('readwrite').clear(); r.onsuccess = () => res(true); r.onerror = () => res(false); }catch(e){ res(false); } }); }
+  return { open, all, put, del, clear };
 })();
 
 /* ---------------- app state ---------------- */
@@ -959,6 +960,12 @@ async function removeItem(it){
   S.items = S.items.filter(x => x !== it); DB.del(it.id);
   ['_u_blob', '_u_poster'].forEach(k => { if(it[k]) URL.revokeObjectURL(it[k]); });
 }
+async function removeAllItems(){
+  if(!await DB.clear()) return false;
+  const old = S.items; S.items = []; S.cur = null;
+  old.forEach(it => ['_u_blob', '_u_poster'].forEach(k => { if(it[k]) URL.revokeObjectURL(it[k]); }));
+  return true;
+}
 /* save to the photo library: iOS -> share sheet ("Save Image / Save Video"); elsewhere -> download */
 async function saveItems(list){
   if(!list.length) return;
@@ -1101,6 +1108,7 @@ function setState(st){
   if(st === 'preview') layer('pv', true);
   if(st === 'confirm'){ layer('pv', true); layer('dlg', true); }
   if(st === 'gallery') layer('gal', true);
+  if(st === 'confirmAll'){ layer('gal', true); layer('dlg', true); }
   if(st === 'menu') layer('menu', true);
   if(st === 'about') layer('about', true);
   render();
@@ -1163,7 +1171,7 @@ function openAbout(){
   <p>Exposure: press <b>EV−</b> (left of the big key) for darker and <b>EV+</b> (right) for brighter, in 1/3 steps up to ±2 EV. Menu → Exposure sets it back to 0.</p>
   <p>Flash: key <b>4</b> switches <b>Off → Auto → On</b>. For photos the camera light comes on for a moment before the shot. In Video mode, On keeps the light on, and Auto turns it on when you start recording in the dark. The front camera has no light, so it turns the whole screen white instead (photos only). Some browsers can't control the light.</p>
   <p>To save to Photos, tap <b>Save</b>. On iPhone the share sheet opens: choose <b>Save Image</b> or <b>Save Video</b>. Other devices download the file.</p>
-  <p>Everything you shoot also stays in the Album on this page until you clear site data.</p></div>`;
+  <p>Everything you shoot also stays in the Album on this page until you delete it or clear site data. To empty the Album, open it and tap <b>Delete all</b>.</p></div>`;
   setState('about');
 }
 function pickFiles(){ const f = $('file'); f.value = ''; f.click(); }
@@ -1202,7 +1210,8 @@ function softkeys(){
   }
   if(st === 'preview') return [{ t:'Save', f:() => saveItems([S.cur]) }, { t:'Delete', f:() => confirmDelete() }, { t:'Back', f:() => S.back === 'gallery' ? openGallery() : setState('camera') }];
   if(st === 'confirm') return [{ t:'Delete', f:async () => { const b = S.back; await removeItem(S.cur); S.cur = null; toast('Deleted', true); b === 'gallery' ? openGallery() : setState('camera'); } }, { t:'' }, { t:'Cancel', f:() => setState('preview') }];
-  if(st === 'gallery') return [{ t:S.items.length ? 'Save all' : '', f:() => saveItems(S.items.slice()) }, { t:'' }, { t:'Back', f:() => setState('camera') }];
+  if(st === 'gallery') return [{ t:S.items.length ? 'Save all' : '', f:() => saveItems(S.items.slice()) }, { t:S.items.length ? 'Delete all' : '', f:() => confirmDeleteAll() }, { t:'Back', f:() => setState('camera') }];
+  if(st === 'confirmAll') return [{ t:'Delete', f:async () => { const ok = await removeAllItems(); toast(ok ? 'All deleted' : 'Delete failed', true); openGallery(); } }, { t:'' }, { t:'Cancel', f:() => setState('gallery') }];
   if(st === 'menu') return [{ t:'Select', f:() => MENU[S.menuSel].act() }, { t:'' }, { t:'Back', f:() => setState('camera') }];
   if(st === 'about') return [{ t:'' }, { t:'' }, { t:'Back', f:() => openMenu() }];
   if(st === 'importReady') return [{ t:'Start', f:startJob }, { t:FILTERS[S.filter].name, f:() => cycleFilter(1) }, { t:'Cancel', f:cancelJob }];
@@ -1214,11 +1223,17 @@ function confirmDelete(){
   $('dlgM').textContent = S.cur && S.cur.kind === 'video' ? 'Delete this video?' : 'Delete this photo?';
   setState('confirm');
 }
+function confirmDeleteAll(){
+  const n = S.items.length; if(!n) return;
+  $('dlgT').textContent = 'Delete all';
+  $('dlgM').textContent = (n === 1 ? 'Delete the 1 item in the album?' : `Delete all ${n} items in the album?`) + ' This can\'t be undone.';
+  setState('confirmAll');
+}
 let SK = [];
 function render(){
   SK = softkeys();
   $('skL').textContent = SK[0].t; $('skC').textContent = SK[1].t; $('skR').textContent = SK[2].t;
-  const titles = { camera:S.recording ? 'Recording' : (S.mode === 'photo' ? 'Camera' : 'Video'), preview:'Preview', confirm:'Preview', gallery:'Album ' + S.items.length,
+  const titles = { camera:S.recording ? 'Recording' : (S.mode === 'photo' ? 'Camera' : 'Video'), preview:'Preview', confirm:'Preview', gallery:'Album ' + S.items.length, confirmAll:'Album ' + S.items.length,
     menu:'Menu', about:'Help', importReady:'Import', processing:'Processing', busy:'Processing' };
   $('ttl').textContent = titles[S.state] || 'Camera';
   $('tflt').textContent = FILTERS[S.filter].name;
